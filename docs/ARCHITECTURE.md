@@ -2,12 +2,12 @@
 
 ## Current components
 
-- `frontend/` is the Next.js App Router project and owns the Prisma schema and migrations.
+- `frontend/` is the Next.js App Router project and owns the Prisma schema, migrations, authentication, role-protected pages, and user-management APIs.
 - `ai-service/` is an independent FastAPI process. Its only route is `/health`; there is no inference or database integration.
 - PostgreSQL with PostGIS is the shared persistence target. A local PostGIS container is defined in `compose.yaml`.
 - Photo storage is represented by a configurable `UPLOAD_DIRECTORY` outside `frontend/public`. There is no storage implementation yet.
 
-The frontend and AI service have separate manifests and can be installed and started independently. No authentication, upload endpoint, browser UI, or service-to-service API is present.
+The frontend and AI service have separate manifests and can be installed and started independently. The frontend implements login, logout, a protected dashboard, and administrator user management. Photo uploads and service-to-service APIs are not implemented.
 
 ## Project map
 
@@ -27,6 +27,14 @@ Relational fields are modeled with Prisma. A PostGIS `geography(Point, 4326)` co
 
 See [DATABASE.md](DATABASE.md) for model and migration details.
 
+## Authentication and authorization
+
+The Next.js application handles authentication using App Router Route Handlers and server-side Prisma lookups; no external identity provider or auth framework is configured. Passwords are hashed with bcryptjs (12 rounds). A successful login creates a cryptographically random opaque token, stores only its SHA-256 hash in the `Session` table, and sends the raw token only in an HTTP-only `pothosense_session` cookie. The cookie uses `SameSite=Lax`, `Path=/`, and `Secure` in production. Its fixed lifetime is seven days; sessions are not renewed by activity.
+
+Protected server-rendered pages use the shared `requireUser` and `requireRole` helpers. APIs use `requireApiUser`, independently checking the session and role. Session lookup also checks expiry and the current `User.isActive` value. Changing a user's role or active status deletes all of that user's sessions; concurrent requests that already passed authorization may finish. Admin APIs prevent an administrator from removing their own access and prevent demoting or deactivating the last active administrator. Administrators may use inspector-level areas; inspectors cannot access administrator APIs or pages.
+
+There is no public registration. The `db:seed:admin` command provisions the first administrator from environment variables, under a PostgreSQL advisory lock, and refuses provisioning once any administrator exists. See [API.md](API.md) for routes and [USER-GUIDE.md](USER-GUIDE.md) for access setup.
+
 ## Architectural limits
 
-This is a local-development foundation, not a deployed system. The database container uses a persistent local volume and is not production hardening. The AI process does not load a model, access photos, or communicate with the web application.
+This is a local-development foundation, not a deployed system. The database container uses a persistent local volume and is not production hardening. Login rate limiting, password reset/change, audit logging, session-management UI, and multi-factor authentication are not implemented. The AI process does not load a model, access photos, or communicate with the web application.
