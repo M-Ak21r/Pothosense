@@ -2,7 +2,7 @@
 
 ## PostgreSQL and Prisma
 
-The database provider is PostgreSQL. `frontend/prisma/schema.prisma` contains the six relational models and their enums. Prisma schema configuration reads `DATABASE_URL` from `frontend/.env`; see `frontend/.env.example` for a local template.
+The database provider is PostgreSQL. `frontend/prisma/schema.prisma` contains the six Stage 1 domain models, plus the authentication `Session` model and the `User.isActive` account-state field. Prisma schema configuration reads `DATABASE_URL` from `frontend/.env`; see `frontend/.env.example` for a local template.
 
 Run the local PostGIS-enabled database from the repository root:
 
@@ -25,11 +25,12 @@ To create and apply a development migration after editing the Prisma schema:
 npm run db:migrate:dev -- --name describe-change
 ```
 
-The SQL migration enables PostGIS, adds `Photo.location` as `geography(Point, 4326)`, synchronizes it from `longitude` and `latitude` using a database trigger, and creates a GiST index. A PostGIS-enabled PostgreSQL server is required. On an existing server, the migration role must be allowed to create the extension or an administrator must enable it first.
+The initial SQL migration enables PostGIS, adds `Photo.location` as `geography(Point, 4326)`, synchronizes it from `longitude` and `latitude` using a database trigger, and creates a GiST index. The subsequent authentication migration adds `User.isActive` (default `true`) and the `Session` table with a unique token-hash field, expiry index, and cascading user foreign key. The original six models and PostGIS migration are unchanged. A PostGIS-enabled PostgreSQL server is required. On an existing server, the migration role must be allowed to create the extension or an administrator must enable it first.
 
 ## Entities and relations
 
-- `User`: unique email, role, and creation time; relates to uploaded photos, reviewed reports, and ticket updates.
+- `User`: unique email, bcrypt password hash, role, active state, and creation time; relates to uploaded photos, reviewed reports, ticket updates, and sessions.
+- `Session`: UUID, user relation, SHA-256 hash of a random opaque session token, expiry, and creation time. The raw token exists only in the HTTP-only browser cookie and is not stored in the database.
 - `Photo`: required uploader, private file path, nullable decimal latitude/longitude/accuracy, processing state, and reports.
 - `PotholeReport`: required photo, JSON bounding box, confidence, severity, review state, and optional reviewer.
 - `MaintenanceTeam`: team name, optional description, and assigned tickets.
@@ -37,6 +38,8 @@ The SQL migration enables PostGIS, adds `Photo.location` as `geography(Point, 43
 - `TicketUpdate`: required ticket and updating user, status snapshot, optional notes/evidence path, and creation time.
 
 UUID primary keys and database foreign keys are used throughout. `MaintenanceTicket.reportId` is unique, so the database prevents multiple tickets for a report. Enum defaults set new users to `INSPECTOR`, photos/reports/tickets to their initial statuses. Foreign-key deletions use PostgreSQL/Prisma's restrictive default to avoid silently deleting audit history.
+
+Sessions use `ON DELETE CASCADE` when a user is deleted; current account-management endpoints deactivate rather than delete accounts. Role changes and deactivation/reactivation explicitly delete the account's existing sessions. Expired sessions are rejected when used and their session row is removed.
 
 ## Indexes
 
@@ -49,3 +52,5 @@ Latitude and longitude are stored as decimal values (`latitude` scale 6, `longit
 - Never put uploaded image bytes in the database; the schema stores only paths.
 - `UPLOAD_DIRECTORY` is a configuration placeholder and is not consumed by code at this stage.
 - The checked-in migration must be applied to a real PostGIS database before the schema is available.
+- Apply all migrations from `frontend/` with `npm run db:migrate`; use `npm run db:migrate:dev -- --name <name>` to generate/apply a schema migration during development.
+- To provision the first admin, configure `INITIAL_ADMIN_NAME`, `INITIAL_ADMIN_EMAIL`, and `INITIAL_ADMIN_PASSWORD`, then run `npm run db:seed:admin`. The command serializes concurrent provisioning and refuses if any administrator exists.

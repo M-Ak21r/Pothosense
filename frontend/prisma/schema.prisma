@@ -53,13 +53,28 @@ model User {
   email           String          @unique
   passwordHash    String
   role            UserRole        @default(INSPECTOR)
+  isActive        Boolean         @default(true)
   createdAt       DateTime        @default(now())
   uploadedPhotos  Photo[]         @relation("PhotoUploader")
   reviewedReports PotholeReport[] @relation("ReportReviewer")
   ticketUpdates   TicketUpdate[]
+  sessions        Session[]
 
   @@index([role])
   @@index([createdAt])
+  @@index([isActive])
+}
+
+model Session {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
 }
 
 model Photo {
