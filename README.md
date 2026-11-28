@@ -4,7 +4,7 @@ Pothosense is a municipal road-monitoring platform foundation. Stage 3 adds priv
 
 ## Current scope
 
-- Next.js App Router frontend scaffold with TypeScript, Tailwind CSS, shadcn/ui configuration, and Lucide React.
+- Next.js App Router frontend scaffold with JavaScript, Tailwind CSS, shadcn/ui configuration, and Lucide React.
 - Independent FastAPI service scaffold with a process health endpoint only.
 - Email/password authentication with bcrypt password hashes, HTTP-only database-backed sessions, and logout.
 - Login throttling per normalized account and client IP.
@@ -19,7 +19,7 @@ There is no public registration. AI inference, report review, manual map placeme
 
 ## Technology
 
-- Frontend: Next.js, React, TypeScript, Tailwind CSS, shadcn/ui, Lucide React
+- Frontend: Next.js, React, JavaScript, Tailwind CSS, shadcn/ui, Lucide React
 - Authentication: bcryptjs password hashing; random opaque session tokens stored as SHA-256 hashes in PostgreSQL
 - Persistence: PostgreSQL, Prisma ORM, PostGIS
 - Image validation/metadata: `sharp` for bounded full-image decoding and `exifr` for EXIF GPS parsing
@@ -75,6 +75,7 @@ The frontend and AI service have separate dependency manifests and environment f
 
    `frontend/.env` configures Prisma, the frontend, uploads, and optional initial-admin provisioning. Never commit the copied `.env` files.
    `DATABASE_URL` is required. `UPLOAD_DIRECTORY` defaults to `../data/uploads` relative to the frontend process working directory and must point to a persistent private local directory outside `frontend/public`. `MAX_UPLOAD_FILE_SIZE_BYTES` defaults to `10485760` (10 MiB) and must be a positive safe integer. Each request accepts at most 10 files. Set `INITIAL_ADMIN_NAME`, `INITIAL_ADMIN_EMAIL`, and `INITIAL_ADMIN_PASSWORD` only when provisioning the first admin. `AI_SERVICE_URL` is reserved for later integration. No static auth secret is needed; session tokens are random and only their hashes are persisted.
+   The hard multipart body limit is `(MAX_UPLOAD_FILE_SIZE_BYTES × 10) + 1048576` bytes. With the default per-image limit, it is `105906176` bytes (101 MiB). The limit is enforced both by numeric `Content-Length` fast rejection and while reading the request stream, so missing or inaccurate headers do not bypass it.
 
 2. Install frontend dependencies:
 
@@ -147,7 +148,6 @@ From `frontend/`:
 ```sh
 npx prisma validate
 npm run db:generate
-npx tsc --noEmit
 npm run lint
 npm test
 npm run build

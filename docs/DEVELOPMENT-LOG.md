@@ -54,7 +54,7 @@ Verification run on 2026-11-28:
 - `npm run db:migrate` — applied both checked-in migrations to an isolated PostGIS test database; a subsequent run reported no pending migrations.
 - `npm run db:generate` — passed.
 - `DATABASE_URL=<isolated-test-db> AUTH_TEST_BASE_URL=http://127.0.0.1:3000 npm test` — 17 passed, 0 failed, 0 skipped. The suite covered credential validation, origin checks, account/IP windows, HTTP 429, admin/inspector login and authorization, inactive-account rejection, session revocation, logout, and concurrent last-admin protection.
-- `npm run lint` and `npx tsc --noEmit` — passed.
+- `npm run lint` — passed.
 - `DATABASE_URL=<isolated-test-db> npm run build` — passed; Next.js compiled and generated all routes.
 
 ## Stage 3: photo upload and GPS extraction
@@ -83,5 +83,25 @@ Verification run on 2026-11-28:
 - `npm test` — 12 passed, 0 failed; the two opt-in HTTP integration suites were skipped because their URL variables were not set.
 - `DATABASE_URL=postgresql://pothosense@localhost:5433/pothosense?schema=public UPLOAD_DIRECTORY=/tmp/pothosense-stage3-uploads AUTH_TEST_BASE_URL=http://127.0.0.1:3013 PHOTO_TEST_BASE_URL=http://127.0.0.1:3013 npm test -- --test-concurrency=1` — 27 passed, 0 failed, 0 skipped against the running production frontend and isolated PostGIS database.
 - `npm run lint` — passed.
-- `npx tsc --noEmit` — passed.
 - `DATABASE_URL=postgresql://pothosense@localhost:5433/pothosense?schema=public UPLOAD_DIRECTORY=/tmp/pothosense-stage3-uploads npm run build` — passed; Next.js compiled and generated all application routes.
+
+## Stage 3 security correction and JavaScript conversion
+
+Implemented:
+
+- Converted all frontend application source, route handlers, components, utilities, and tests from `.ts`/`.tsx` to `.js`/`.jsx`. Removed `tsconfig.json`, `next-env.d.ts`, and direct TypeScript, `tsx`, and `@types/*` dependencies. Updated ESLint and test scripts for JavaScript.
+- Hardened `POST /api/photos` to enforce a hard streamed multipart limit before `request.formData()`. The limit is `(per-image limit × 10) + 1048576` bytes. With the default 10 MiB per-image limit, the maximum is `105906176` bytes (101 MiB).
+- Preserved authentication, same-origin validation, file count, per-file size, extension/MIME/signature, full image decoding, private storage, database cleanup, and inspector/admin image access behavior.
+- Added unit coverage for valid, understated, missing, and invalid `Content-Length` values, plus stream cancellation and overflow rejection.
+
+The request reader checks a numeric `Content-Length` as a fast rejection, then independently reads the `ReadableStream`, accumulates no more than the hard limit, cancels the reader when exceeded, and only reconstructs and parses a bounded multipart body afterward. A missing or inaccurate header cannot bypass the stream limit.
+
+Verification run on 2026-11-28:
+
+- `npm test` — 14 passed, 0 failed; opt-in HTTP suites skipped without their base URL variables.
+- Live `DATABASE_URL=postgresql://pothosense@localhost:5433/pothosense?schema=public UPLOAD_DIRECTORY=/tmp/pothosense-js-uploads AUTH_TEST_BASE_URL=http://127.0.0.1:3013 PHOTO_TEST_BASE_URL=http://127.0.0.1:3013 npm test -- --test-concurrency=1` — 29 passed, 0 failed, 0 skipped against the JavaScript production frontend and fresh isolated PostGIS database.
+- `npm run db:migrate` — both existing migrations applied successfully to the fresh isolated PostGIS test database.
+- `npm run db:generate` — passed.
+- `npm run lint` — passed.
+- `DATABASE_URL=postgresql://pothosense@localhost:5433/pothosense?schema=public UPLOAD_DIRECTORY=/tmp/pothosense-js-uploads npm run build` — passed; Next.js compiled and generated all application routes.
+- No TypeScript source or configuration files remain in `frontend/`; direct TypeScript, `tsx`, and `@types/*` development dependencies were removed, and JavaScript test/ESLint/build configuration is active.
