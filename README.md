@@ -26,7 +26,7 @@ The frontend and AI service have separate dependency manifests and environment f
 .
 ├── ai-service/
 │   ├── app/
-│   ├── .env.example
+│   
 │   └── requirements.txt
 ├── docs/
 │   ├── AI-MODEL.md
@@ -58,15 +58,14 @@ The frontend and AI service have separate dependency manifests and environment f
 
 ## Install and configure
 
-1. Copy the environment templates; replace the sample password values with local-only values:
+1. Copy the environment templates:
 
    ```sh
-   cp .env.example .env
    cp frontend/.env.example frontend/.env
    cp ai-service/.env.example ai-service/.env
    ```
 
-   `.env` configures the local database container. `frontend/.env` configures Prisma and the frontend. Never commit the copied `.env` files.
+   `frontend/.env` configures Prisma and the frontend. Never commit the copied `.env` files.
 
 2. Install frontend dependencies:
 
@@ -92,7 +91,7 @@ From the repository root, start the PostGIS-enabled PostgreSQL container:
 docker compose up -d db
 ```
 
-The template's `DATABASE_URL` is configured for this local container. To use an existing database instead, configure `DATABASE_URL` in `frontend/.env` and ensure the database role can install PostGIS or that an administrator has already run `CREATE EXTENSION postgis;`.
+The local container's host port binds to loopback and uses trust authentication on its private Compose network; this is for local development only. To use an existing or shared database, set a password-protected `DATABASE_URL` in `frontend/.env` and ensure the database role can install PostGIS or that an administrator has already run `CREATE EXTENSION postgis;`.
 
 From `frontend/`, generate the Prisma client and apply the checked-in migrations:
 

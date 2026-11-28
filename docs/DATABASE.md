@@ -7,11 +7,10 @@ The database provider is PostgreSQL. `frontend/prisma/schema.prisma` contains th
 Run the local PostGIS-enabled database from the repository root:
 
 ```sh
-cp .env.example .env
 docker compose up -d db
 ```
 
-Then from `frontend/`:
+The host port binds to `127.0.0.1`; the container uses trust authentication on its private Compose network. This configuration is for local development only and must not be exposed to a network. For any shared or deployed database, use password-protected PostgreSQL authentication and set its URL in `frontend/.env`. Then from `frontend/`:
 
 ```sh
 cp .env.example .env

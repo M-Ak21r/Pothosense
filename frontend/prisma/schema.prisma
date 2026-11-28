@@ -27,6 +27,12 @@ enum Severity {
   CRITICAL
 }
 
+enum TicketPriority {
+  LOW
+  MEDIUM
+  CRITICAL
+}
+
 enum ReviewStatus {
   PENDING
   APPROVED
@@ -42,14 +48,14 @@ enum TicketStatus {
 }
 
 model User {
-  id              String           @id @default(uuid()) @db.Uuid
+  id              String          @id @default(uuid()) @db.Uuid
   name            String
-  email           String           @unique
+  email           String          @unique
   passwordHash    String
-  role            UserRole         @default(INSPECTOR)
-  createdAt       DateTime         @default(now())
-  uploadedPhotos  Photo[]          @relation("PhotoUploader")
-  reviewedReports PotholeReport[]  @relation("ReportReviewer")
+  role            UserRole        @default(INSPECTOR)
+  createdAt       DateTime        @default(now())
+  uploadedPhotos  Photo[]         @relation("PhotoUploader")
+  reviewedReports PotholeReport[] @relation("ReportReviewer")
   ticketUpdates   TicketUpdate[]
 
   @@index([role])
@@ -57,16 +63,16 @@ model User {
 }
 
 model Photo {
-  id               String            @id @default(uuid()) @db.Uuid
-  uploadedById     String            @db.Uuid
-  uploadedBy       User              @relation("PhotoUploader", fields: [uploadedById], references: [id])
+  id               String                                 @id @default(uuid()) @db.Uuid
+  uploadedById     String                                 @db.Uuid
+  uploadedBy       User                                   @relation("PhotoUploader", fields: [uploadedById], references: [id])
   filePath         String
-  latitude         Decimal?          @db.Decimal(9, 6)
-  longitude        Decimal?          @db.Decimal(10, 6)
-  gpsAccuracy      Decimal?          @db.Decimal(8, 2)
+  latitude         Decimal?                               @db.Decimal(9, 6)
+  longitude        Decimal?                               @db.Decimal(10, 6)
+  gpsAccuracy      Decimal?                               @db.Decimal(8, 2)
   location         Unsupported("geography(Point, 4326)")?
-  uploadedAt       DateTime          @default(now())
-  processingStatus ProcessingStatus  @default(PENDING)
+  uploadedAt       DateTime                               @default(now())
+  processingStatus ProcessingStatus                       @default(PENDING)
   reports          PotholeReport[]
 
   @@index([uploadedById])
@@ -75,16 +81,16 @@ model Photo {
 }
 
 model PotholeReport {
-  id           String         @id @default(uuid()) @db.Uuid
-  photoId      String         @db.Uuid
-  photo        Photo          @relation(fields: [photoId], references: [id])
+  id           String             @id @default(uuid()) @db.Uuid
+  photoId      String             @db.Uuid
+  photo        Photo              @relation(fields: [photoId], references: [id])
   boundingBox  Json
   confidence   Float
   severity     Severity
-  reviewStatus ReviewStatus   @default(PENDING)
-  reviewedById String?        @db.Uuid
-  reviewedBy   User?          @relation("ReportReviewer", fields: [reviewedById], references: [id])
-  createdAt    DateTime       @default(now())
+  reviewStatus ReviewStatus       @default(PENDING)
+  reviewedById String?            @db.Uuid
+  reviewedBy   User?              @relation("ReportReviewer", fields: [reviewedById], references: [id])
+  createdAt    DateTime           @default(now())
   ticket       MaintenanceTicket?
 
   @@index([photoId])
@@ -105,14 +111,14 @@ model MaintenanceTeam {
 }
 
 model MaintenanceTicket {
-  id             String         @id @default(uuid()) @db.Uuid
-  reportId       String         @unique @db.Uuid
-  report         PotholeReport  @relation(fields: [reportId], references: [id])
-  assignedTeamId String?        @db.Uuid
+  id             String           @id @default(uuid()) @db.Uuid
+  reportId       String           @unique @db.Uuid
+  report         PotholeReport    @relation(fields: [reportId], references: [id])
+  assignedTeamId String?          @db.Uuid
   assignedTeam   MaintenanceTeam? @relation(fields: [assignedTeamId], references: [id])
-  priority       Severity
-  status         TicketStatus   @default(PENDING)
-  createdAt      DateTime       @default(now())
+  priority       TicketPriority
+  status         TicketStatus     @default(PENDING)
+  createdAt      DateTime         @default(now())
   resolvedAt     DateTime?
   updates        TicketUpdate[]
 
@@ -122,15 +128,15 @@ model MaintenanceTicket {
 }
 
 model TicketUpdate {
-  id               String           @id @default(uuid()) @db.Uuid
-  ticketId         String           @db.Uuid
-  ticket           MaintenanceTicket @relation(fields: [ticketId], references: [id])
-  updatedById      String           @db.Uuid
-  updatedBy        User             @relation(fields: [updatedById], references: [id])
-  status           TicketStatus
-  notes            String?
+  id                String            @id @default(uuid()) @db.Uuid
+  ticketId          String            @db.Uuid
+  ticket            MaintenanceTicket @relation(fields: [ticketId], references: [id])
+  updatedById       String            @db.Uuid
+  updatedBy         User              @relation(fields: [updatedById], references: [id])
+  status            TicketStatus
+  notes             String?
   evidencePhotoPath String?
-  createdAt        DateTime         @default(now())
+  createdAt         DateTime          @default(now())
 
   @@index([ticketId, createdAt])
   @@index([updatedById])
