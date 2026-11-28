@@ -1,0 +1,16 @@
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+**/node_modules/
+**/.next/
+**/out/
+**/build/
+**/.venv/
+**/__pycache__/
+**/*.py[cod]
+**/*.tsbuildinfo
+/data/
+.DS_Store

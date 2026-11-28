@@ -1,0 +1,52 @@
+# Database
+
+## PostgreSQL and Prisma
+
+The database provider is PostgreSQL. `frontend/prisma/schema.prisma` contains the six relational models and their enums. Prisma schema configuration reads `DATABASE_URL` from `frontend/.env`; see `frontend/.env.example` for a local template.
+
+Run the local PostGIS-enabled database from the repository root:
+
+```sh
+cp .env.example .env
+docker compose up -d db
+```
+
+Then from `frontend/`:
+
+```sh
+cp .env.example .env
+npm install
+npm run db:generate
+npm run db:migrate
+```
+
+To create and apply a development migration after editing the Prisma schema:
+
+```sh
+npm run db:migrate:dev -- --name describe-change
+```
+
+The SQL migration enables PostGIS, adds `Photo.location` as `geography(Point, 4326)`, synchronizes it from `longitude` and `latitude` using a database trigger, and creates a GiST index. A PostGIS-enabled PostgreSQL server is required. On an existing server, the migration role must be allowed to create the extension or an administrator must enable it first.
+
+## Entities and relations
+
+- `User`: unique email, role, and creation time; relates to uploaded photos, reviewed reports, and ticket updates.
+- `Photo`: required uploader, private file path, nullable decimal latitude/longitude/accuracy, processing state, and reports.
+- `PotholeReport`: required photo, JSON bounding box, confidence, severity, review state, and optional reviewer.
+- `MaintenanceTeam`: team name, optional description, and assigned tickets.
+- `MaintenanceTicket`: exactly one unique report, optional team, priority, status, and optional resolution time.
+- `TicketUpdate`: required ticket and updating user, status snapshot, optional notes/evidence path, and creation time.
+
+UUID primary keys and database foreign keys are used throughout. `MaintenanceTicket.reportId` is unique, so the database prevents multiple tickets for a report. Enum defaults set new users to `INSPECTOR`, photos/reports/tickets to their initial statuses. Foreign-key deletions use PostgreSQL/Prisma's restrictive default to avoid silently deleting audit history.
+
+## Indexes
+
+The schema indexes relation keys and common query dimensions, including photo processing status/time, report review status/severity/time, ticket team/status/priority/time, and update ticket/time. Email uniqueness and ticket/report uniqueness are enforced by unique indexes. The spatial location index uses GiST and is declared in SQL because Prisma does not represent that PostGIS index configuration.
+
+Latitude and longitude are stored as decimal values (`latitude` scale 6, `longitude` scale 6); GPS accuracy uses scale 2. A trigger writes a `geography(Point, 4326)` location for rows with both coordinates and clears it when either coordinate is null. Point construction uses longitude as X and latitude as Y. Spatial querying APIs and validation of geographic ranges are not implemented yet.
+
+## Operational notes
+
+- Never put uploaded image bytes in the database; the schema stores only paths.
+- `UPLOAD_DIRECTORY` is a configuration placeholder and is not consumed by code at this stage.
+- The checked-in migration must be applied to a real PostGIS database before the schema is available.
