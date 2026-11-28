@@ -8,10 +8,18 @@ The browser stores only an HTTP-only session cookie; it cannot be read by client
 
 ## Roles and administration
 
-- **Inspector:** may sign in and access the inspector-level dashboard. Inspector photo submission, detection review, and maintenance workflows are not implemented in this stage.
-- **Admin:** may use the inspector-level dashboard and `/admin/users`. Administrators can view account name, email, role, creation date, and active state; create inspector/admin accounts; change roles; and deactivate/reactivate accounts. Passwords cannot be viewed or retrieved.
+- **Inspector:** may upload and retrieve their own road photos.
+- **Admin:** may use the inspector-level dashboard and `/admin/users`, upload photos, and retrieve any user's photos. Administrators can view account name, email, role, creation date, and active state; create inspector/admin accounts; change roles; and deactivate/reactivate accounts. Passwords cannot be viewed or retrieved.
 
 Administrators cannot remove their own access. The last active administrator cannot be demoted or deactivated. Contact an administrator for access problems; password reset and self-service account recovery are not implemented.
+
+## Upload road photos
+
+Open **Upload photos** from the dashboard. Select or drag-and-drop JPEG (`.jpg`/`.jpeg`) or PNG (`.png`) images. The page shows previews and per-image transfer progress; successful images are saved and failed images can be retried. You can upload up to 10 files in one request. The default maximum is 10 MiB per image; deployments may set `MAX_UPLOAD_FILE_SIZE_BYTES` to a positive byte count. The server independently validates the extension, MIME type, and signature, fully decodes the image, and rejects images larger than 40 megapixels.
+
+Original images are stored privately in the deployment's `UPLOAD_DIRECTORY` (default `../data/uploads` relative to the frontend process working directory), not in the public web directory. Inspectors can retrieve only photos they uploaded; administrators can retrieve all photos. Files are not downloadable from public static URLs.
+
+GPS coordinates and horizontal positioning error are extracted from EXIF metadata when present and valid. Images without usable GPS metadata still upload successfully with no coordinates; browser location is never used. New uploads remain in the `PENDING` processing state. AI analysis and manual map placement are not available yet. Contact the deployment administrator to enable a durable, private upload directory and manage its backups.
 
 ## Initial setup for administrators
 

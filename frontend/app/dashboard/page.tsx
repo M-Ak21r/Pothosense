@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowUpRight, MapPinned, ShieldCheck, UserRound } from "lucide-react";
+import { ArrowUpRight, ImagePlus, MapPinned, ShieldCheck } from "lucide-react";
 import { LogoutButton } from "@/components/logout-button";
 import { requireUser } from "@/lib/auth";
 
@@ -38,15 +38,21 @@ export default async function DashboardPage() {
           </p>
         </div>
         <div className="grid gap-5 md:grid-cols-2">
-          <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+          <Link
+            className="group rounded-2xl border border-slate-200 bg-white p-6 shadow-sm transition hover:border-emerald-300 hover:shadow-md"
+            href="/upload"
+          >
             <div className="mb-5 flex size-11 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
-              <UserRound className="size-5" />
+              <ImagePlus className="size-5" />
             </div>
-            <h2 className="text-lg font-semibold">Inspector workspace</h2>
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-semibold">Upload photos</h2>
+              <ArrowUpRight className="size-5 text-slate-400 transition group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-emerald-700" />
+            </div>
             <p className="mt-2 max-w-md text-sm leading-6 text-slate-600">
-              Inspector-level pages are reserved for later stages. Photo uploads, detection, and road issue workflows are not implemented yet.
+              Add road photographs with private storage and automatic GPS extraction from image metadata.
             </p>
-          </section>
+          </Link>
           {user.role === "ADMIN" && (
             <Link
               className="group rounded-2xl border border-slate-200 bg-white p-6 shadow-sm transition hover:border-emerald-300 hover:shadow-md"
@@ -66,7 +72,7 @@ export default async function DashboardPage() {
           )}
         </div>
         <div className="mt-8 rounded-2xl border border-sky-200 bg-sky-50 px-5 py-4 text-sm leading-6 text-sky-950">
-          Stage 2 provides secure sign-in and account administration. Road monitoring workflows will be added in later stages.
+          Photos are stored privately and begin in the pending state. AI analysis and manual map placement are not available yet.
         </div>
       </div>
     </main>
