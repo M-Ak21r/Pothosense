@@ -7,6 +7,7 @@ Pothosense is a municipal road-monitoring platform foundation. Stage 2 adds secu
 - Next.js App Router frontend scaffold with TypeScript, Tailwind CSS, shadcn/ui configuration, and Lucide React.
 - Independent FastAPI service scaffold with a process health endpoint only.
 - Email/password authentication with bcrypt password hashes, HTTP-only database-backed sessions, and logout.
+- Login throttling per normalized account and client IP.
 - Administrator and inspector roles; administrators can create accounts, change roles, and deactivate/reactivate accounts.
 - PostgreSQL/Prisma schema for users, sessions, photos, pothole reports, maintenance teams, maintenance tickets, and ticket updates.
 - PostGIS geography storage and a GiST index for future location queries.
@@ -143,7 +144,13 @@ npm test
 npm run build
 ```
 
-The automated tests cover credential validation and password hashing. Login, session, authorization, and account-management integration scenarios require a configured PostgreSQL/PostGIS database and should be exercised in a provisioned environment. Run `npm run db:migrate` before starting the application.
+The default test run covers credential validation, request-origin checks, and rate-limit behavior. To run the HTTP authentication integration tests, use a disposable PostGIS database with migrations applied and no active administrator accounts, start the frontend against that same database, then run:
+
+```sh
+AUTH_TEST_BASE_URL=http://127.0.0.1:3000 npm test
+```
+
+The integration tests create and clean up their own accounts. They exercise login, authorization, account deactivation, logout, concurrent admin demotions, origin rejection, and the HTTP 429 response. The login limiter is in-memory and is not suitable for horizontally scaled deployments.
 
 ## Documentation
 

@@ -37,4 +37,6 @@ There is no public registration. The `db:seed:admin` command provisions the firs
 
 ## Architectural limits
 
-This is a local-development foundation, not a deployed system. The database container uses a persistent local volume and is not production hardening. Login rate limiting, password reset/change, audit logging, session-management UI, and multi-factor authentication are not implemented. The AI process does not load a model, access photos, or communicate with the web application.
+Login requests use an in-memory fixed-window limiter: five attempts per normalized email and 30 per client IP per 15 minutes. Counters are process-local, reset on restart, and do not coordinate across application instances; production horizontal scaling requires a shared store. Origin validation rejects absent/mismatched origins and uses trusted forwarded host/protocol values where present. Client IP resolution trusts the first `X-Forwarded-For` value or `X-Real-IP`, so the deployment proxy must overwrite client-supplied forwarding headers.
+
+This is a local-development foundation, not a deployed system. The database container uses a persistent local volume and is not production hardening. Password reset/change, audit logging, session-management UI, and multi-factor authentication are not implemented. The AI process does not load a model, access photos, or communicate with the web application.

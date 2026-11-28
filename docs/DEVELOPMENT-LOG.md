@@ -30,6 +30,29 @@ Implemented:
 
 Not implemented:
 
-- Public registration, password reset/change, login rate limiting, audit log, MFA, and session-management UI.
+- Public registration, password reset/change, shared/distributed rate limiting, audit log, MFA, and session-management UI.
 - Photo uploads, GPS extraction, AI inference, pothole detection, maintenance workflows, analytics, or notifications.
-- Database-backed end-to-end authentication/API tests in this repository; integration scenarios require a provisioned PostgreSQL/PostGIS database.
+- Integration tests require an isolated PostgreSQL/PostGIS test database and a running frontend.
+
+## Stage 2 follow-up: request hardening and integration tests
+
+Implemented:
+
+- Origin validation now fails closed when `Origin` is missing or differs from the request application's origin. The shared check is used for login, logout, and both administrator mutation routes; authorization guards remain in place.
+- Added fixed-window login throttling (five attempts per normalized email and 30 per IP per 15 minutes) with generic HTTP 429 responses and `Retry-After`.
+- Added unit tests for origin validation and rate-limit windows, plus opt-in HTTP integration tests for administrator/inspector login, generic invalid/inactive credential errors, authorization, deactivation/session invalidation, logout, concurrent last-admin protection, and rate limiting.
+
+Limitations:
+
+- In-memory rate-limit buckets are local to one process and reset on restart. Multi-instance deployments need a shared store, and the trusted reverse proxy must overwrite forwarded host, protocol, and IP headers.
+- The account-level bucket can temporarily block a legitimate user if repeated attempts target their email. Password reset/change, audit logging, MFA, and shared/distributed rate limiting remain unimplemented.
+- HTTP integration tests require an isolated migrated PostgreSQL/PostGIS test database with no active admins, plus a running frontend. They are skipped unless `AUTH_TEST_BASE_URL` is set.
+
+Verification run on 2026-11-28:
+
+- `npx prisma validate` — passed.
+- `npm run db:migrate` — applied both checked-in migrations to an isolated PostGIS test database; a subsequent run reported no pending migrations.
+- `npm run db:generate` — passed.
+- `DATABASE_URL=<isolated-test-db> AUTH_TEST_BASE_URL=http://127.0.0.1:3000 npm test` — 17 passed, 0 failed, 0 skipped. The suite covered credential validation, origin checks, account/IP windows, HTTP 429, admin/inspector login and authorization, inactive-account rejection, session revocation, logout, and concurrent last-admin protection.
+- `npm run lint` and `npx tsc --noEmit` — passed.
+- `DATABASE_URL=<isolated-test-db> npm run build` — passed; Next.js compiled and generated all routes.

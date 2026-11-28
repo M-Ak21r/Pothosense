@@ -1,5 +1,10 @@
 import { NextResponse } from "next/server";
 import { createSession, SESSION_COOKIE_NAME, SESSION_MAX_AGE_SECONDS } from "@/lib/auth";
+import {
+  clearAccountLoginAttempts,
+  consumeLoginAttempt,
+  getClientIp,
+} from "@/lib/login-rate-limit";
 import { prisma } from "@/lib/prisma";
 import { isSameOriginRequest } from "@/lib/request-security";
 import { verifyPassword } from "@/lib/password";
@@ -32,6 +37,17 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Enter a valid email and password." }, { status: 400 });
   }
 
+  const rateLimit = consumeLoginAttempt(email, getClientIp(request));
+  if (!rateLimit.allowed) {
+    return NextResponse.json(
+      { error: "Too many sign-in attempts. Try again later." },
+      {
+        status: 429,
+        headers: { "Retry-After": String(rateLimit.retryAfterSeconds) },
+      },
+    );
+  }
+
   const user = await prisma.user.findUnique({
     where: { email },
     select: { id: true, passwordHash: true, isActive: true },
@@ -47,6 +63,7 @@ export async function POST(request: Request) {
     );
   }
 
+  clearAccountLoginAttempts(email);
   const session = await createSession(user.id);
   const response = NextResponse.json({ success: true });
   response.cookies.set(SESSION_COOKIE_NAME, session.token, {

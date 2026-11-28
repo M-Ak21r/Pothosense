@@ -1,9 +1,23 @@
 export function isSameOriginRequest(request: Request): boolean {
   const origin = request.headers.get("origin");
-  if (!origin) return true;
+  if (!origin) return false;
 
   try {
-    return new URL(origin).origin === new URL(request.url).origin;
+    const requestUrl = new URL(request.url);
+    const forwardedHost = request.headers
+      .get("x-forwarded-host")
+      ?.split(",", 1)[0]
+      .trim();
+    const host = forwardedHost || request.headers.get("host");
+    const forwardedProtocol = request.headers
+      .get("x-forwarded-proto")
+      ?.split(",", 1)[0]
+      .trim();
+    const protocol = forwardedProtocol || requestUrl.protocol.slice(0, -1);
+    const expectedOrigin = host
+      ? new URL(`${protocol}://${host}`).origin
+      : requestUrl.origin;
+    return new URL(origin).origin === expectedOrigin;
   } catch {
     return false;
   }
