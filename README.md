@@ -4,14 +4,15 @@ Pothosense is a municipal road-monitoring platform. Stage 4 adds private road-ph
 
 ## Current scope
 
-- Next.js App Router frontend with Tailwind CSS, shadcn/ui configuration, and Lucide React. New Stage 4 frontend routes and components use JavaScript/JSX.
+- Next.js App Router frontend with JavaScript/JSX throughout, Tailwind CSS, shadcn/ui configuration, and Lucide React.
 - Independent FastAPI service with `/health` and multipart `POST /detect` endpoints.
 - Email/password authentication with bcrypt password hashes, HTTP-only database-backed sessions, and logout.
 - Login throttling per normalized account and client IP.
 - Administrator and inspector roles; administrators can create accounts, change roles, and deactivate/reactivate accounts.
 - PostgreSQL/Prisma schema for users, sessions, photos, pothole reports, maintenance teams, maintenance tickets, and ticket updates.
 - PostGIS geography storage and a GiST index for future location queries.
-- Authenticated JPEG, PNG, and WebP uploads (10 MB max) stored outside `frontend/public`; inference results are stored as one report per detected pothole.
+- Authenticated JPEG, PNG, and WebP uploads (10 MiB per-image limit; multipart bodies capped at 10 MiB + 64 KiB) stored outside `frontend/public`; inference results are stored as one report per detected pothole.
+- GPS latitude/longitude and GPSDOP accuracy are extracted from valid EXIF when available; missing or invalid coordinates remain null. The original image bytes are preserved.
 - Processing state transitions, sanitized failure messages, timeout handling, and owner-initiated retry without deleting the original upload.
 - Provisional visual severity estimate based only on each detection box's share of the image area; all results need authorized review.
 
@@ -19,7 +20,7 @@ There is no public registration. Report review, maps, maintenance tickets, and v
 
 ## Technology
 
-- Frontend: Next.js, React, JavaScript/JSX for Stage 4 routes, Tailwind CSS, shadcn/ui, Lucide React
+- Frontend: Next.js, React, JavaScript/JSX, Tailwind CSS, shadcn/ui, Lucide React
 - Authentication: bcryptjs password hashing; random opaque session tokens stored as SHA-256 hashes in PostgreSQL
 - Persistence: PostgreSQL, Prisma ORM, PostGIS
 - AI service: Python, FastAPI, Uvicorn, Pillow, Ultralytics YOLOv8
@@ -27,7 +28,7 @@ There is no public registration. Report review, maps, maintenance tickets, and v
 
 ## Architecture
 
-The frontend and AI service have separate dependency manifests and environment files. Prisma schema and migrations live with the frontend; the AI service has no database or Prisma integration. The frontend stores images under `UPLOAD_DIRECTORY` outside `frontend/public` and sends image bytes to the private server-side `AI_SERVICE_URL`. See [Architecture](docs/ARCHITECTURE.md).
+The frontend codebase uses JavaScript/JSX with `jsconfig.json` for import aliases. The frontend and AI service have separate dependency manifests and environment files. Prisma schema and migrations live with the frontend; the AI service has no database or Prisma integration. The frontend stores images under `UPLOAD_DIRECTORY` outside `frontend/public` and sends image bytes to the private server-side `AI_SERVICE_URL`. See [Architecture](docs/ARCHITECTURE.md).
 
 ```text
 .
@@ -159,7 +160,7 @@ npm test
 npm run build
 ```
 
-The default test run covers credential validation, request-origin checks, rate limits, and photo processing outcomes. From `ai-service/`, run `python -m pytest` for FastAPI endpoint tests. HTTP authentication integration tests use a disposable PostGIS database with migrations applied and no active administrator accounts, with the frontend running against that same database:
+The default test run covers credential validation, request-origin checks, rate limits, bounded uploads, EXIF GPS parsing, AI configuration, and photo processing outcomes. From `ai-service/`, run `python -m pytest` for FastAPI endpoint tests. HTTP authentication integration tests use a disposable PostGIS database with migrations applied and no active administrator accounts, with the frontend running against that same database:
 
 ```sh
 AUTH_TEST_BASE_URL=http://127.0.0.1:3000 npm test

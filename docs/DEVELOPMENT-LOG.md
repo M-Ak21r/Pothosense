@@ -62,6 +62,10 @@ Verification run on 2026-11-28:
 Implemented:
 
 - Added private, authenticated JPEG/PNG/WebP photo uploads (10 MB maximum), uploader-scoped photo listing, atomic processing claims, and a JavaScript/JSX photo workflow page with retry.
+- Bounded multipart request bodies during stream reads (including absent/misreported content lengths), canceling oversized streams before form parsing. Added EXIF GPS coordinate/GPSDOP extraction; missing or invalid metadata remains null and the uploaded source bytes are preserved.
+- Made AI URL/token configuration mandatory for server-side inference and return a clear `AI_SERVICE_CONFIGURATION` response without leaking configuration values.
+- Added focused tests for body-size enforcement/cancellation, image signatures, EXIF GPS presence/absence/invalid coordinates, and missing AI service configuration.
+- Converted all frontend application, component, library, test, and configuration sources to JavaScript/JSX and removed TypeScript configuration/dependencies.
 - The upload-path configuration rejects directories inside `frontend/public`; stored files use generated names and restrictive file/directory permissions.
 - Added server-only FastAPI integration using `AI_SERVICE_URL` and a bearer `AI_SERVICE_TOKEN`. Original image files stay outside `frontend/public`; the AI service has no database integration.
 - Added FastAPI `/detect` with image validation, YOLO pothole-class filtering, pixel-coordinate boxes, confidence, count, dimensions, and checkpoint version metadata.
@@ -86,3 +90,25 @@ Verification run on 2026-11-29:
 - `cd frontend && DATABASE_URL=postgresql://pothosense@localhost:5432/pothosense?schema=public npm run build` — passed; Next.js compiled and included `/api/photos`, `/api/photos/[id]/process`, and `/photos`.
 - `cd ai-service && .venv/bin/python -m pytest -q` — 6 passed (FastAPI `TestClient` emitted a Starlette/httpx deprecation warning).
 - Full `python -m pip install -r requirements.txt` — not completed; PyTorch/CUDA dependency installation exhausted available disk space. The real model inference path remains unverified.
+
+## Stage 4 correction: bounded uploads, GPS metadata, JavaScript-only frontend
+
+Implemented:
+
+- Enforced a 10 MiB + 64 KiB streaming multipart request limit before `formData()` parsing. The stream is cancelled when the declared size exceeds the limit or actual streamed bytes exceed it; checks still apply with missing or inaccurate `Content-Length`. The per-image cap remains 10 MiB.
+- Restored EXIF GPS extraction for valid latitude/longitude and GPSDOP accuracy. Missing/invalid coordinates remain null; GPSDOP outside the database decimal range is null. The exact uploaded image bytes are persisted unchanged.
+- Made both `AI_SERVICE_URL` and `AI_SERVICE_TOKEN` required before processing; missing configuration returns a clear `503` without exposing either value or changing the photo's pending status.
+- Converted all frontend `.ts`/`.tsx` sources, tests, and config to JavaScript/JSX; replaced `tsconfig.json` with `jsconfig.json`, removed direct TypeScript tooling/type dependencies, and updated the test command.
+
+Verification:
+
+- `cd frontend && npm ci` — passed.
+- `cd frontend && npm test` — 22 passed; the opt-in PostgreSQL auth integration suite remains skipped unless `AUTH_TEST_BASE_URL` is set.
+- `cd frontend && npm run lint` — passed.
+- `cd frontend && DATABASE_URL=postgresql://pothosense@localhost:5432/pothosense?schema=public npx prisma validate` — passed.
+- `cd frontend && DATABASE_URL=postgresql://pothosense@localhost:5432/pothosense?schema=public npx prisma generate` — passed.
+- `cd frontend && DATABASE_URL=postgresql://pothosense@localhost:5432/pothosense?schema=public npm run build` — passed.
+- `cd ai-service && .venv/bin/python -m pytest -q` — 6 passed (Starlette/httpx deprecation warning).
+- `find . -path './.git' -prune -o -path './frontend/node_modules' -prune -o -path './frontend/.next' -prune -o -type f \( -name '*.ts' -o -name '*.tsx' -o -name '*.mts' -o -name '*.cts' \) -print` — no files found.
+
+The model was not loaded or evaluated on representative real road photos; no model accuracy metrics are claimed.

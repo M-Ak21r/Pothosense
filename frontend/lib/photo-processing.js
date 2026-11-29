@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { getUploadDirectory } from "@/lib/upload-storage";
+import { getUploadDirectory } from "./upload-storage.js";
 
 const PROCESSING_TIMEOUT_MS = 60_000;
 
@@ -65,6 +65,7 @@ export async function processPhoto({
   prisma,
   uploadDirectory,
   serviceUrl = process.env.AI_SERVICE_URL,
+  serviceToken = process.env.AI_SERVICE_TOKEN,
   fetchImpl = fetch,
   timeoutMs = PROCESSING_TIMEOUT_MS,
 }) {
@@ -74,6 +75,17 @@ export async function processPhoto({
   if (!photo) return { status: 404, body: { error: "Photo not found." } };
   if (!["PENDING", "FAILED"].includes(photo.processingStatus)) {
     return { status: 409, body: { error: "Photo is not available for processing." } };
+  }
+  const configuredServiceUrl = typeof serviceUrl === "string" ? serviceUrl.trim() : "";
+  const configuredServiceToken = typeof serviceToken === "string" ? serviceToken.trim() : "";
+  if (!configuredServiceUrl || !configuredServiceToken) {
+    return {
+      status: 503,
+      body: {
+        error: "AI service configuration is incomplete. Contact your administrator.",
+        code: "AI_SERVICE_CONFIGURATION",
+      },
+    };
   }
 
   const claim = await prisma.photo.updateMany({
@@ -95,12 +107,6 @@ export async function processPhoto({
     if (!resolvedPhotoPath.startsWith(`${privateDirectory}${path.sep}`)) {
       throw new Error("Stored photo is outside the private upload directory.");
     }
-    if (!serviceUrl) {
-      const error = new Error("AI service URL is not configured.");
-      error.name = "AIServiceUnavailable";
-      throw error;
-    }
-
     const bytes = await readFile(resolvedPhotoPath);
     const extension = path.extname(resolvedPhotoPath).toLowerCase();
     const mediaType = {
@@ -113,14 +119,10 @@ export async function processPhoto({
 
     const form = new FormData();
     form.append("file", new Blob([bytes], { type: mediaType }), path.basename(resolvedPhotoPath));
-    const headers = {};
-    if (process.env.AI_SERVICE_TOKEN) {
-      headers.authorization = `Bearer ${process.env.AI_SERVICE_TOKEN}`;
-    }
-    const response = await fetchImpl(`${serviceUrl.replace(/\/+$/, "")}/detect`, {
+    const response = await fetchImpl(`${configuredServiceUrl.replace(/\/+$/, "")}/detect`, {
       method: "POST",
       body: form,
-      headers,
+      headers: { authorization: `Bearer ${configuredServiceToken}` },
       signal: AbortSignal.timeout(timeoutMs),
     });
     if (!response.ok) {

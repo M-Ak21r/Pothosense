@@ -7,11 +7,11 @@
 - PostgreSQL with PostGIS is the shared persistence target. A local PostGIS container is defined in `compose.yaml`.
 - Original photos are stored in the configured `UPLOAD_DIRECTORY` outside `frontend/public`. Only the Next.js server reads those files and sends them to the AI service.
 
-The frontend and AI service have separate manifests and can be installed and started independently. All new Stage 4 route, service, and page files use JavaScript/JSX; existing TypeScript source remains part of the earlier application.
+The frontend and AI service have separate manifests and can be installed and started independently. The frontend application, components, libraries, tests, and configuration use JavaScript/JSX; `jsconfig.json` provides the `@/` import alias.
 
 ## Photo processing flow
 
-1. An active authenticated user uploads a JPEG, PNG, or WebP (10 MB maximum) to `POST /api/photos`. The API validates the file signature, writes it with a generated UUID filename and restrictive permissions outside the public web root, then creates a `Photo` row in `PENDING`.
+1. An active authenticated user uploads a JPEG, PNG, or WebP (10 MiB maximum) to `POST /api/photos`. The API first streams and bounds the multipart request to 10 MiB + 64 KiB, independent of `Content-Length`, and cancels oversized streams before form parsing. It validates the image signature, extracts valid EXIF GPS coordinates/GPSDOP when present, saves null location values for missing or invalid metadata, preserves the original bytes, writes a generated UUID filename with restrictive permissions outside the public web root, and creates a `Photo` row in `PENDING`.
 2. The browser asks `POST /api/photos/{id}/process` to process the new photo. The Next.js server authorizes the photo owner, atomically claims it as `PROCESSING`, reads the private file and sends multipart image bytes to `AI_SERVICE_URL` with a 60-second timeout and `AI_SERVICE_TOKEN` bearer credential. Both are used only server-side.
 3. FastAPI validates the image, invokes the configured YOLO model, filters output to pothole detections, and returns boxes, confidences, count, dimensions, and model/version metadata. It has no database credentials or private upload path.
 4. The Next.js server writes one `PotholeReport` per detection, stores the model/checkpoint version, and marks the photo `COMPLETED`. A successful inference with zero detections is also `COMPLETED`.

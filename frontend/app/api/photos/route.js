@@ -6,13 +6,13 @@ import { requireApiUser } from "@/lib/api-auth";
 import { prisma } from "@/lib/prisma";
 import { isSameOriginRequest } from "@/lib/request-security";
 import { getUploadDirectory } from "@/lib/upload-storage";
-
-const MAX_FILE_SIZE = 10 * 1024 * 1024;
-const allowedFormats = [
-  { extension: ".jpg", matches: (bytes) => bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff },
-  { extension: ".png", matches: (bytes) => bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])) },
-  { extension: ".webp", matches: (bytes) => bytes.toString("ascii", 0, 4) === "RIFF" && bytes.toString("ascii", 8, 12) === "WEBP" },
-];
+import { extractGpsMetadata } from "@/lib/photo-metadata";
+import {
+  MAX_IMAGE_SIZE_BYTES,
+  getSupportedImageFormat,
+  parseLimitedMultipartForm,
+  RequestBodyTooLargeError,
+} from "@/lib/upload-request";
 
 export async function GET() {
   const authorization = await requireApiUser();
@@ -51,25 +51,29 @@ export async function POST(request) {
 
   let form;
   try {
-    form = await request.formData();
-  } catch {
+    form = await parseLimitedMultipartForm(request);
+  } catch (error) {
+    if (error instanceof RequestBodyTooLargeError) {
+      return NextResponse.json({ error: "Upload request is too large." }, { status: 413 });
+    }
     return NextResponse.json({ error: "Upload a valid image file." }, { status: 400 });
   }
   const file = form.get("file");
   if (!file || typeof file.arrayBuffer !== "function" || file.size === 0) {
     return NextResponse.json({ error: "Choose an image file." }, { status: 400 });
   }
-  if (file.size > MAX_FILE_SIZE) {
+  if (file.size > MAX_IMAGE_SIZE_BYTES) {
     return NextResponse.json({ error: "Image must be 10 MB or smaller." }, { status: 413 });
   }
 
   const bytes = Buffer.from(await file.arrayBuffer());
-  const format = allowedFormats.find((candidate) => candidate.matches(bytes));
+  const format = getSupportedImageFormat(bytes);
   if (!format) {
     return NextResponse.json({ error: "Upload a valid JPEG, PNG, or WebP image." }, { status: 415 });
   }
 
   const directory = getUploadDirectory();
+  const gps = await extractGpsMetadata(bytes);
   const photoId = randomUUID();
   const filePath = path.join(/*turbopackIgnore: true*/ directory, `${photoId}${format.extension}`);
   await mkdir(directory, { recursive: true, mode: 0o700 });
@@ -81,6 +85,7 @@ export async function POST(request) {
         id: photoId,
         uploadedById: authorization.user.id,
         filePath,
+        ...gps,
         processingStatus: "PENDING",
       },
       select: { id: true, uploadedAt: true, processingStatus: true },

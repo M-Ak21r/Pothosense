@@ -45,7 +45,7 @@ Sessions use `ON DELETE CASCADE` when a user is deleted; current account-managem
 
 The schema indexes relation keys and common query dimensions, including photo processing status/time, report review status/severity/time, ticket team/status/priority/time, and update ticket/time. Email uniqueness and ticket/report uniqueness are enforced by unique indexes. The spatial location index uses GiST and is declared in SQL because Prisma does not represent that PostGIS index configuration.
 
-Latitude and longitude are stored as decimal values (`latitude` scale 6, `longitude` scale 6); GPS accuracy uses scale 2. A trigger writes a `geography(Point, 4326)` location for rows with both coordinates and clears it when either coordinate is null. Point construction uses longitude as X and latitude as Y. Spatial querying APIs and validation of geographic ranges are not implemented yet.
+Latitude and longitude are stored as decimal values (`latitude` scale 6, `longitude` scale 6); GPS accuracy uses scale 2. Photo uploads extract coordinates from valid EXIF GPS metadata. `gpsAccuracy` stores the EXIF GPSDOP dilution-of-precision value when present (dimensionless); absent or invalid coordinates produce null coordinates and accuracy rather than fabricated values. GPSDOP outside the database column's representable range is stored as null. The original image bytes are preserved. A trigger writes a `geography(Point, 4326)` location for rows with both coordinates and clears it when either coordinate is null. Point construction uses longitude as X and latitude as Y. Spatial querying APIs and validation of geographic ranges are not implemented yet.
 
 ## Operational notes
 

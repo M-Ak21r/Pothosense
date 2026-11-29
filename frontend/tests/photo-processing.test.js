@@ -78,6 +78,41 @@ function detectionResponse(detections = []) {
   };
 }
 
+it("returns a configuration error before claiming a photo when the AI token is missing", async () => {
+  const { directory, state, prisma } = await setupPhoto();
+  const result = await processPhoto({
+    photoId,
+    userId,
+    prisma,
+    uploadDirectory: directory,
+    serviceUrl: "http://ai-service",
+    serviceToken: "",
+    fetchImpl: async () => {
+      throw new Error("Inference must not be called with missing configuration.");
+    },
+  });
+
+  assert.equal(result.status, 503);
+  assert.equal(result.body.code, "AI_SERVICE_CONFIGURATION");
+  assert.equal(state.photo.processingStatus, "PENDING");
+});
+
+it("returns a configuration error when the AI URL is missing", async () => {
+  const { directory, state, prisma } = await setupPhoto();
+  const result = await processPhoto({
+    photoId,
+    userId,
+    prisma,
+    uploadDirectory: directory,
+    serviceUrl: "",
+    serviceToken: "test-service-token",
+  });
+
+  assert.equal(result.status, 503);
+  assert.equal(result.body.code, "AI_SERVICE_CONFIGURATION");
+  assert.equal(state.photo.processingStatus, "PENDING");
+});
+
 it("stores multiple detections and completes processing", async () => {
   const { directory, state, prisma } = await setupPhoto();
   const detections = [
@@ -91,6 +126,7 @@ it("stores multiple detections and completes processing", async () => {
     prisma,
     uploadDirectory: directory,
     serviceUrl: "http://ai-service",
+    serviceToken: "test-service-token",
     fetchImpl: async () => detectionResponse(detections),
   });
 
@@ -109,6 +145,7 @@ it("marks AI service outages failed without deleting the original and retries", 
     prisma,
     uploadDirectory: directory,
     serviceUrl: "http://ai-service",
+    serviceToken: "test-service-token",
     fetchImpl: async () => {
       throw new TypeError("fetch failed");
     },
@@ -125,6 +162,7 @@ it("marks AI service outages failed without deleting the original and retries", 
     prisma,
     uploadDirectory: directory,
     serviceUrl: "http://ai-service",
+    serviceToken: "test-service-token",
     fetchImpl: async () => detectionResponse(),
   });
   assert.equal(retried.status, 200);
@@ -139,6 +177,7 @@ it("records timeouts as retryable failures", async () => {
     prisma,
     uploadDirectory: directory,
     serviceUrl: "http://ai-service",
+    serviceToken: "test-service-token",
     fetchImpl: async () => {
       const error = new Error("timed out");
       error.name = "TimeoutError";
@@ -160,6 +199,7 @@ it("stores an empty result as completed without creating reports", async () => {
     prisma,
     uploadDirectory: directory,
     serviceUrl: "http://ai-service",
+    serviceToken: "test-service-token",
     fetchImpl: async () => detectionResponse(),
   });
 
