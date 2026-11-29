@@ -88,6 +88,8 @@ model Photo {
   location         Unsupported("geography(Point, 4326)")?
   uploadedAt       DateTime                               @default(now())
   processingStatus ProcessingStatus                       @default(PENDING)
+  processingError  String?
+  modelVersion     String?
   reports          PotholeReport[]
 
   @@index([uploadedById])

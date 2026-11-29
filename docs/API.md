@@ -1,6 +1,6 @@
 # API
 
-The Next.js application exposes authentication and administrator account-management APIs. There is no public registration endpoint, and no photo, report, or maintenance-ticket API is implemented.
+The Next.js application exposes authentication, administrator account-management, and authenticated photo-processing APIs. There is no public registration endpoint or maintenance-ticket API.
 
 All JSON request bodies are validated server-side. User listings and mutations return only name, email, role, activity state, and creation time; password hashes and session tokens are never returned. Browser mutations reject missing or mismatched `Origin` headers. The expected origin uses the request host/protocol, including trusted `X-Forwarded-Host` and `X-Forwarded-Proto` when present. The session cookie is HTTP-only, SameSite=Lax, and Secure in production.
 
@@ -25,13 +25,24 @@ The MVP limiter keeps fixed-window counters in process memory: five attempts per
 
 HTTP integration tests are opt-in. With an isolated, migrated PostgreSQL/PostGIS test database (no active admin accounts) and a running frontend pointed at it, run `AUTH_TEST_BASE_URL=http://127.0.0.1:3000 npm test` from `frontend/`. The suite provisions temporary test accounts and removes them afterward.
 
-These are the only implemented application APIs. They do not constitute inspector photo or maintenance workflows.
+These routes provide account administration but do not implement report review or maintenance-ticket workflows.
 
-## AI-service scaffold
+## Photo routes
 
-`ai-service/app/main.py` exposes one process health endpoint:
+Every `/api/photos` route requires an active user session. Mutation requests require a same-origin `Origin` header. Photos and detection data are scoped to their uploader; private file paths and the AI service URL are never returned to the browser.
+
+- `GET /api/photos` — lists the authenticated user's 50 most recent photos with processing status, safe failure text, model version, and per-detection box/confidence/severity.
+- `POST /api/photos` — multipart field `file`; accepts JPEG, PNG, or WebP files up to 10 MB. The server verifies the byte signature, rejects upload directories under `frontend/public`, stores the original privately, creates a `PENDING` row, and returns `201` with the photo id and status.
+- `POST /api/photos/{id}/process` — transitions an owned `PENDING` or `FAILED` photo to `PROCESSING`, then makes a server-to-server multipart request to `${AI_SERVICE_URL}/detect` with a 60-second timeout. On success it saves zero or more reports and returns status, detection count, detections, and model information. On failure it returns a safe error, `processingStatus: "FAILED"`, and `retryable: true`; the uploaded file remains. A subsequent call can retry failures. Processing or completed photos return `409`; unknown/non-owned photos return `404`.
+
+The statuses are `PENDING` (saved upload), `PROCESSING` (claimed for inference), `COMPLETED` (including zero detections), and `FAILED` (retryable inference error). Stale processing jobs are not automatically recovered. Per-report severity is an approximate box-area heuristic and requires authorized review.
+
+## AI service
+
+`ai-service/app/main.py` exposes:
 
 - `GET /health` — returns `{"status":"ok","service":"ai-service"}` when the FastAPI process is serving requests.
+- `POST /detect` — requires the configured `AI_SERVICE_TOKEN` bearer credential and multipart field `file`; accepts JPEG, PNG, or WebP up to 10 MB and 25 million pixels. Returns pothole-only pixel bounding boxes, confidence scores, detection count, image dimensions, and model id/checkpoint version. Invalid images return `400`; unsupported types return `415`; missing/unavailable/checksum-invalid model weights or missing service-auth configuration return `503`.
 
 Run it from `ai-service/` with the virtual environment active:
 
@@ -39,4 +50,4 @@ Run it from `ai-service/` with the virtual environment active:
 uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-FastAPI's generated OpenAPI documentation describes this health endpoint at `/docs`; there are no detection, upload, or database endpoints in the AI service.
+FastAPI's generated OpenAPI documentation describes these endpoints at `/docs`. The service has no database or Prisma integration and never reads the frontend's private upload directory; the Next.js server sends image bytes over the configured private service URL. The URL and bearer token are server environment variables and are not sent to browser code.

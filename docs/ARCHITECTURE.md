@@ -2,12 +2,26 @@
 
 ## Current components
 
-- `frontend/` is the Next.js App Router project and owns the Prisma schema, migrations, authentication, role-protected pages, and user-management APIs.
-- `ai-service/` is an independent FastAPI process. Its only route is `/health`; there is no inference or database integration.
+- `frontend/` is the Next.js App Router project and owns the Prisma schema, migrations, authentication, role-protected pages, user-management APIs, photo uploads, and processing state.
+- `ai-service/` is an independent FastAPI process. It exposes `/health` and `POST /detect`, loads a checksum-verified pothole-trained model, and does not connect to the database or Prisma.
 - PostgreSQL with PostGIS is the shared persistence target. A local PostGIS container is defined in `compose.yaml`.
-- Photo storage is represented by a configurable `UPLOAD_DIRECTORY` outside `frontend/public`. There is no storage implementation yet.
+- Original photos are stored in the configured `UPLOAD_DIRECTORY` outside `frontend/public`. Only the Next.js server reads those files and sends them to the AI service.
 
-The frontend and AI service have separate manifests and can be installed and started independently. The frontend implements login, logout, a protected dashboard, and administrator user management. Photo uploads and service-to-service APIs are not implemented.
+The frontend and AI service have separate manifests and can be installed and started independently. All new Stage 4 route, service, and page files use JavaScript/JSX; existing TypeScript source remains part of the earlier application.
+
+## Photo processing flow
+
+1. An active authenticated user uploads a JPEG, PNG, or WebP (10 MB maximum) to `POST /api/photos`. The API validates the file signature, writes it with a generated UUID filename and restrictive permissions outside the public web root, then creates a `Photo` row in `PENDING`.
+2. The browser asks `POST /api/photos/{id}/process` to process the new photo. The Next.js server authorizes the photo owner, atomically claims it as `PROCESSING`, reads the private file and sends multipart image bytes to `AI_SERVICE_URL` with a 60-second timeout and `AI_SERVICE_TOKEN` bearer credential. Both are used only server-side.
+3. FastAPI validates the image, invokes the configured YOLO model, filters output to pothole detections, and returns boxes, confidences, count, dimensions, and model/version metadata. It has no database credentials or private upload path.
+4. The Next.js server writes one `PotholeReport` per detection, stores the model/checkpoint version, and marks the photo `COMPLETED`. A successful inference with zero detections is also `COMPLETED`.
+5. Inference failures store a user-safe explanation and transition the row to `FAILED`; the private original remains in storage. The owner can retry a `FAILED` photo, and transactionally replaced reports prevent duplicate detections on repeated processing.
+
+An upload remains `PENDING` until the browser invokes the processing endpoint. Stale `PROCESSING` jobs are not automatically recovered; a later worker/queue stage is out of scope.
+
+## Severity
+
+Each detection receives provisional severity from bounding-box area as a share of the image: below 1% is `LOW`, 1% to below 5% is `MEDIUM`, and at least 5% is `CRITICAL`. Framing, perspective, and occlusion make this estimate approximate. An authorized user must review it before maintenance action; no accuracy has been validated.
 
 ## Project map
 
@@ -39,4 +53,4 @@ There is no public registration. The `db:seed:admin` command provisions the firs
 
 Login requests use an in-memory fixed-window limiter: five attempts per normalized email and 30 per client IP per 15 minutes. Counters are process-local, reset on restart, and do not coordinate across application instances; production horizontal scaling requires a shared store. Origin validation rejects absent/mismatched origins and uses trusted forwarded host/protocol values where present. Client IP resolution trusts the first `X-Forwarded-For` value or `X-Real-IP`, so the deployment proxy must overwrite client-supplied forwarding headers.
 
-This is a local-development foundation, not a deployed system. The database container uses a persistent local volume and is not production hardening. Password reset/change, audit logging, session-management UI, and multi-factor authentication are not implemented. The AI process does not load a model, access photos, or communicate with the web application.
+This is a local-development foundation, not a deployed system. The database container uses a persistent local volume and is not production hardening. Password reset/change, audit logging, session-management UI, multi-factor authentication, distributed jobs, report-review UI, maps, and maintenance tickets are not implemented. The current disk storage is local to the Next.js host and requires a shared durable storage strategy for horizontal scaling. Inference uses a third-party checkpoint; consult [AI-MODEL.md](AI-MODEL.md) for provenance, licensing, evaluation, and limitations.

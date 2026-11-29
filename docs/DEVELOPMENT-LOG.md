@@ -56,3 +56,33 @@ Verification run on 2026-11-28:
 - `DATABASE_URL=<isolated-test-db> AUTH_TEST_BASE_URL=http://127.0.0.1:3000 npm test` — 17 passed, 0 failed, 0 skipped. The suite covered credential validation, origin checks, account/IP windows, HTTP 429, admin/inspector login and authorization, inactive-account rejection, session revocation, logout, and concurrent last-admin protection.
 - `npm run lint` and `npx tsc --noEmit` — passed.
 - `DATABASE_URL=<isolated-test-db> npm run build` — passed; Next.js compiled and generated all routes.
+
+## Stage 4: photo pothole detection
+
+Implemented:
+
+- Added private, authenticated JPEG/PNG/WebP photo uploads (10 MB maximum), uploader-scoped photo listing, atomic processing claims, and a JavaScript/JSX photo workflow page with retry.
+- The upload-path configuration rejects directories inside `frontend/public`; stored files use generated names and restrictive file/directory permissions.
+- Added server-only FastAPI integration using `AI_SERVICE_URL` and a bearer `AI_SERVICE_TOKEN`. Original image files stay outside `frontend/public`; the AI service has no database integration.
+- Added FastAPI `/detect` with image validation, YOLO pothole-class filtering, pixel-coordinate boxes, confidence, count, dimensions, and checkpoint version metadata.
+- Selected the Apache-2.0 model-card checkpoint `vinothvikas1987/pothole-detection-yolov8`; verify its published SHA-256 before loading. See [AI-MODEL.md](AI-MODEL.md) for dependency licensing and publisher-provided model claims.
+- Persisted `PENDING`, `PROCESSING`, `COMPLETED`, and `FAILED` photo states; inference failures preserve originals and can be retried. Each detection becomes a report, and successful zero-detection responses complete without reports.
+- Added provisional box-area severity labels with explicit authorized-review requirements and a migration adding safe failure/model-version fields.
+- Added mocked Next.js processing tests and FastAPI endpoint tests using a generated road-like image fixture.
+
+Limitations:
+
+- The real checkpoint was not loaded or evaluated. The full Ultralytics/PyTorch installation exceeded the available disk during dependency installation; the API tests ran with the lightweight FastAPI/Pillow/test dependencies and a stub detector. No labeled representative local-road evaluation was available, so this project reports no measured precision, recall, mAP, or real-image pass rate.
+- The road-like fixture is synthetic and validates API behavior only; it is not an evaluation dataset. Model card metrics are publisher-reported and were not reproduced.
+- Ultralytics/PyTorch has substantial CPU/GPU runtime requirements. The model's daytime/fair-weather training scope and cross-region performance remain limitations. The severity estimate is unvalidated and must not drive maintenance action without authorized review.
+- Photo storage is local disk and stale `PROCESSING` rows are not automatically recovered; shared object storage/worker scheduling are future deployment needs.
+
+Verification run on 2026-11-29:
+
+- `cd frontend && npm test` — 12 passed; the opt-in PostgreSQL authentication integration suite was not enabled.
+- `cd frontend && npm run lint` — passed.
+- `cd frontend && DATABASE_URL=postgresql://pothosense@localhost:5432/pothosense?schema=public npx prisma validate` — passed.
+- `cd frontend && DATABASE_URL=postgresql://pothosense@localhost:5432/pothosense?schema=public npx prisma generate` — passed.
+- `cd frontend && DATABASE_URL=postgresql://pothosense@localhost:5432/pothosense?schema=public npm run build` — passed; Next.js compiled and included `/api/photos`, `/api/photos/[id]/process`, and `/photos`.
+- `cd ai-service && .venv/bin/python -m pytest -q` — 6 passed (FastAPI `TestClient` emitted a Starlette/httpx deprecation warning).
+- Full `python -m pip install -r requirements.txt` — not completed; PyTorch/CUDA dependency installation exhausted available disk space. The real model inference path remains unverified.
