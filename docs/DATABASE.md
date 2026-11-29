@@ -2,7 +2,7 @@
 
 ## PostgreSQL and Prisma
 
-The database provider is PostgreSQL. `frontend/prisma/schema.prisma` contains the six Stage 1 domain models, plus the authentication `Session` model and the `User.isActive` account-state field. Prisma schema configuration reads `DATABASE_URL` from `frontend/.env`; see `frontend/.env.example` for a local template.
+The database provider is PostgreSQL. `frontend/prisma/schema.prisma` contains the six Stage 1 domain models, the authentication `Session` model, and the `User.isActive` account-state field. The existing `Photo` model already stores each uploader, managed private file path, nullable GPS coordinates and accuracy, upload time, and processing state, so Stage 3 requires no schema migration. Prisma schema configuration reads `DATABASE_URL` from `frontend/.env`; see `frontend/.env.example` for a local template.
 
 Run the local PostGIS-enabled database from the repository root:
 
@@ -25,13 +25,13 @@ To create and apply a development migration after editing the Prisma schema:
 npm run db:migrate:dev -- --name describe-change
 ```
 
-The initial SQL migration enables PostGIS, adds `Photo.location` as `geography(Point, 4326)`, synchronizes it from `longitude` and `latitude` using a database trigger, and creates a GiST index. The subsequent authentication migration adds `User.isActive` (default `true`) and the `Session` table with a unique token-hash field, expiry index, and cascading user foreign key. The original six models and PostGIS migration are unchanged. A PostGIS-enabled PostgreSQL server is required. On an existing server, the migration role must be allowed to create the extension or an administrator must enable it first.
+The initial SQL migration enables PostGIS, adds `Photo.location` as `geography(Point, 4326)`, synchronizes it from `longitude` and `latitude` using a database trigger, and creates a GiST index. The subsequent authentication migration adds `User.isActive` (default `true`) and the `Session` table with a unique token-hash field, expiry index, and cascading user foreign key. Stage 3 does not change these migrations or the schema. New uploads use the existing `Photo.processingStatus` default (`PENDING`) and nullable GPS fields. A PostGIS-enabled PostgreSQL server is required. On an existing server, the migration role must be allowed to create the extension or an administrator must enable it first.
 
 ## Entities and relations
 
 - `User`: unique email, bcrypt password hash, role, active state, and creation time; relates to uploaded photos, reviewed reports, ticket updates, and sessions.
 - `Session`: UUID, user relation, SHA-256 hash of a random opaque session token, expiry, and creation time. The raw token exists only in the HTTP-only browser cookie and is not stored in the database.
-- `Photo`: required uploader, private file path, nullable decimal latitude/longitude/accuracy, processing state, and reports.
+- `Photo`: required uploader, managed relative path to a private local original, nullable decimal latitude/longitude/accuracy, upload time, processing state (new rows default to `PENDING`), and reports. Image bytes are not stored in PostgreSQL.
 - `PotholeReport`: required photo, JSON bounding box, confidence, severity, review state, and optional reviewer.
 - `MaintenanceTeam`: team name, optional description, and assigned tickets.
 - `MaintenanceTicket`: exactly one unique report, optional team, priority, status, and optional resolution time.
@@ -49,8 +49,8 @@ Latitude and longitude are stored as decimal values (`latitude` scale 6, `longit
 
 ## Operational notes
 
-- Never put uploaded image bytes in the database; the schema stores only paths.
-- `UPLOAD_DIRECTORY` is a configuration placeholder and is not consumed by code at this stage.
+- Never put uploaded image bytes in the database; the schema stores only randomized relative filenames.
+- `UPLOAD_DIRECTORY` defaults to `../data/uploads` resolved from the frontend process working directory. Keep it outside `frontend/public`, persistent, and private. `MAX_UPLOAD_FILE_SIZE_BYTES` defaults to `10485760` (10 MiB); at most 10 files are accepted per request.
 - The checked-in migration must be applied to a real PostGIS database before the schema is available.
 - Apply all migrations from `frontend/` with `npm run db:migrate`; use `npm run db:migrate:dev -- --name <name>` to generate/apply a schema migration during development.
 - To provision the first admin, configure `INITIAL_ADMIN_NAME`, `INITIAL_ADMIN_EMAIL`, and `INITIAL_ADMIN_PASSWORD`, then run `npm run db:seed:admin`. The command serializes concurrent provisioning and refuses if any administrator exists.
