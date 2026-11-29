@@ -105,3 +105,16 @@ Verification run on 2026-11-28:
 - `npm run lint` — passed.
 - `DATABASE_URL=postgresql://pothosense@localhost:5433/pothosense?schema=public UPLOAD_DIRECTORY=/tmp/pothosense-js-uploads npm run build` — passed; Next.js compiled and generated all application routes.
 - No TypeScript source or configuration files remain in `frontend/`; direct TypeScript, `tsx`, and `@types/*` development dependencies were removed, and JavaScript test/ESLint/build configuration is active.
+
+## Stage 3 multipart memory follow-up
+
+`readMultipartRequestBody()` now replays the already-bounded request chunks through a `ReadableStream`, clearing chunk references as the multipart parser consumes them. This avoids allocating and copying into a second contiguous buffer at the request-body maximum. The effective limit was not changed: `(MAX_UPLOAD_FILE_SIZE_BYTES × 10) + 1048576` bytes, or `105906176` bytes (101 MiB) with the default 10 MiB per-image limit.
+
+Added a focused test that uses a deliberately understated `Content-Length` and verifies the source stream's `cancel()` callback fires as soon as the stream exceeds its hard limit. Existing tests continue to cover valid, absent, malformed, understated, and oversized declared lengths.
+
+Verification run on 2026-11-29:
+
+- `npm test` — 15 passed, 0 failed; opt-in HTTP suites skipped without URL variables.
+- `npm test -- --test-concurrency=1` with `DATABASE_URL=postgresql://pothosense@127.0.0.1:5433/pothosense?schema=public`, `UPLOAD_DIRECTORY=/tmp/pothosense-multipart-uploads`, and both integration base URLs set to `http://127.0.0.1:3013` — 30 passed, 0 failed, 0 skipped against the production app and isolated PostGIS database.
+- `npm run lint` — passed.
+- `DATABASE_URL=postgresql://test:test@localhost:5432/test?schema=public UPLOAD_DIRECTORY=/tmp/pothosense-build-uploads npm run build` — passed.

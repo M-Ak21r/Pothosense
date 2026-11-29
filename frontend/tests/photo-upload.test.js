@@ -40,6 +40,28 @@ describe("photo upload validation and storage", () => {
             await assert.rejects(readMultipartRequestBody(request, maxRequestSize), MultipartRequestTooLargeError);
         }
     });
+    it("cancels the request stream immediately after the hard limit is exceeded", async () => {
+        let cancelled = false;
+        const stream = new ReadableStream({
+            start(controller) {
+                controller.enqueue(new Uint8Array(129));
+            },
+            cancel() {
+                cancelled = true;
+            },
+        });
+        const request = new Request("http://localhost/api/photos", {
+            method: "POST",
+            headers: {
+                "content-type": "multipart/form-data; boundary=test",
+                "content-length": "1",
+            },
+            body: stream,
+            duplex: "half",
+        });
+        await assert.rejects(readMultipartRequestBody(request, 128), MultipartRequestTooLargeError);
+        assert.equal(cancelled, true);
+    });
     it("rejects upload directories inside frontend/public", () => {
         const root = path.join(os.tmpdir(), "pothosense");
         assert.throws(() => resolveUploadDirectory("./public/photos", root), /outside frontend\/public/);

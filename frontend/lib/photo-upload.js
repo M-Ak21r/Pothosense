@@ -50,13 +50,19 @@ export async function readMultipartRequestBody(request, maxRequestSizeBytes) {
     } finally {
         reader.releaseLock();
     }
-    const body = new Uint8Array(receivedBytes);
-    let offset = 0;
-    for (const chunk of chunks) {
-        body.set(chunk, offset);
-        offset += chunk.byteLength;
-    }
-    return body;
+    let chunkIndex = 0;
+    return new ReadableStream({
+        pull(controller) {
+            if (chunkIndex >= chunks.length) {
+                controller.close();
+                return;
+            }
+            const chunk = chunks[chunkIndex];
+            chunks[chunkIndex] = null;
+            chunkIndex += 1;
+            controller.enqueue(chunk);
+        },
+    });
 }
 
 export function createMultipartRequest(request, body) {
@@ -67,6 +73,7 @@ export function createMultipartRequest(request, body) {
         method: "POST",
         headers,
         body,
+        duplex: "half",
     });
 }
 export class PhotoUploadValidationError extends Error {
