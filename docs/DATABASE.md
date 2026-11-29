@@ -2,7 +2,7 @@
 
 ## PostgreSQL and Prisma
 
-The database provider is PostgreSQL. `frontend/prisma/schema.prisma` contains the Stage 1 domain models, authentication `Session` model, `User.isActive` account-state field, and Stage 4 photo processing metadata. Prisma schema configuration reads `DATABASE_URL` from `frontend/.env`; see `frontend/.env.example` for a local template.
+The database provider is PostgreSQL. `frontend/prisma/schema.prisma` contains the Stage 1 domain models, authentication `Session` model, `User.isActive` account-state field, Stage 4 photo processing metadata, and Stage 5 human-review fields/history. Prisma schema configuration reads `DATABASE_URL` from `frontend/.env`; see `frontend/.env.example` for a local template.
 
 Run the local PostGIS-enabled database from the repository root:
 
@@ -27,12 +27,15 @@ npm run db:migrate:dev -- --name describe-change
 
 The initial SQL migration enables PostGIS, adds `Photo.location` as `geography(Point, 4326)`, synchronizes it from `longitude` and `latitude` using a database trigger, and creates a GiST index. The authentication migration adds `User.isActive` (default `true`) and the `Session` table with a unique token-hash field, expiry index, and cascading user foreign key. The Stage 4 migration adds nullable `Photo.processingError` and `Photo.modelVersion` columns. A PostGIS-enabled PostgreSQL server is required. On an existing server, the migration role must be allowed to create the extension or an administrator must enable it first.
 
+The Stage 5 `20261129160000_report_review` migration adds nullable source `imageWidth`/`imageHeight` dimensions to `Photo`; nullable `verifiedSeverity`, `reviewedAt`, and `reviewNotes` to `PotholeReport`; and the append-only `PotholeReviewHistory` table. History stores the resulting review status, optional verified severity, notes, reviewer, and timestamp with restrictive foreign keys and report/reviewer timestamp indexes. Existing reports remain `PENDING` with null verified severity/review metadata; previously stored AI severity and confidence are unchanged.
+
 ## Entities and relations
 
 - `User`: unique email, bcrypt password hash, role, active state, and creation time; relates to uploaded photos, reviewed reports, ticket updates, and sessions.
 - `Session`: UUID, user relation, SHA-256 hash of a random opaque session token, expiry, and creation time. The raw token exists only in the HTTP-only browser cookie and is not stored in the database.
-- `Photo`: required uploader, private file path, nullable decimal latitude/longitude/accuracy, processing state, safe processing error, model/checkpoint version, and reports.
-- `PotholeReport`: required photo, JSON bounding box, confidence, severity, review state, and optional reviewer.
+- `Photo`: required uploader, private file path, nullable decimal latitude/longitude/accuracy, optional source image dimensions, processing state, safe processing error, model/checkpoint version, and reports.
+- `PotholeReport`: required photo, JSON bounding box, AI confidence/severity, review state, nullable verified severity/reviewer/timestamp/notes, and review-history entries. AI fields are not changed by human review.
+- `PotholeReviewHistory`: immutable review-action snapshot with report, status, optional verified severity, administrator, optional notes, and creation timestamp. Updates create new history rows rather than overwriting prior actions.
 - `MaintenanceTeam`: team name, optional description, and assigned tickets.
 - `MaintenanceTicket`: exactly one unique report, optional team, priority, status, and optional resolution time.
 - `TicketUpdate`: required ticket and updating user, status snapshot, optional notes/evidence path, and creation time.
@@ -43,7 +46,7 @@ Sessions use `ON DELETE CASCADE` when a user is deleted; current account-managem
 
 ## Indexes
 
-The schema indexes relation keys and common query dimensions, including photo processing status/time, report review status/severity/time, ticket team/status/priority/time, and update ticket/time. Email uniqueness and ticket/report uniqueness are enforced by unique indexes. The spatial location index uses GiST and is declared in SQL because Prisma does not represent that PostGIS index configuration.
+The schema indexes relation keys and common query dimensions, including photo processing status/time, report review status/severity/time, review history report/reviewer time, ticket team/status/priority/time, and update ticket/time. Email uniqueness and ticket/report uniqueness are enforced by unique indexes. The spatial location index uses GiST and is declared in SQL because Prisma does not represent that PostGIS index configuration.
 
 Latitude and longitude are stored as decimal values (`latitude` scale 6, `longitude` scale 6); GPS accuracy uses scale 2. Photo uploads extract coordinates from valid EXIF GPS metadata. `gpsAccuracy` stores the EXIF GPSDOP dilution-of-precision value when present (dimensionless); absent or invalid coordinates produce null coordinates and accuracy rather than fabricated values. GPSDOP outside the database column's representable range is stored as null. The original image bytes are preserved. A trigger writes a `geography(Point, 4326)` location for rows with both coordinates and clears it when either coordinate is null. Point construction uses longitude as X and latitude as Y. Spatial querying APIs and validation of geographic ranges are not implemented yet.
 

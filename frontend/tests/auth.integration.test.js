@@ -25,6 +25,11 @@ const accounts = {
         email: `inspector-${fixtureId}@example.test`,
         role: "INSPECTOR",
     },
+    secondInspector: {
+        name: "Second Integration Inspector",
+        email: `inspector-two-${fixtureId}@example.test`,
+        role: "INSPECTOR",
+    },
     inactive: {
         name: "Inactive Integration Inspector",
         email: `inactive-${fixtureId}@example.test`,
@@ -33,6 +38,9 @@ const accounts = {
     },
 };
 const fixtureIds = [];
+const reportIds = [];
+const photoIds = [];
+const reportFixtures = {};
 let adminCookie = "";
 let inspectorCookie = "";
 let loginIpCounter = 0;
@@ -82,8 +90,73 @@ describe("authentication API integration", { skip: !enabled }, () => {
             });
             fixtureIds.push(user.id);
         }
+        const [inspectorId, secondInspectorId] = await Promise.all([
+            prisma.user.findUniqueOrThrow({
+                where: { email: accounts.inspector.email },
+                select: { id: true },
+            }).then(({ id }) => id),
+            prisma.user.findUniqueOrThrow({
+                where: { email: accounts.secondInspector.email },
+                select: { id: true },
+            }).then(({ id }) => id),
+        ]);
+        const [ownedPhoto, otherPhoto] = await Promise.all([
+            prisma.photo.create({
+                data: {
+                    uploadedById: inspectorId,
+                    filePath: `/private/test-${fixtureId}-owned.jpg`,
+                    processingStatus: "COMPLETED",
+                    imageWidth: 1000,
+                    imageHeight: 800,
+                },
+                select: { id: true },
+            }),
+            prisma.photo.create({
+                data: {
+                    uploadedById: secondInspectorId,
+                    filePath: `/private/test-${fixtureId}-other.jpg`,
+                    processingStatus: "COMPLETED",
+                    imageWidth: 1000,
+                    imageHeight: 800,
+                },
+                select: { id: true },
+            }),
+        ]);
+        photoIds.push(ownedPhoto.id, otherPhoto.id);
+        const [ownedReport, otherReport] = await Promise.all([
+            prisma.potholeReport.create({
+                data: {
+                    photoId: ownedPhoto.id,
+                    boundingBox: { x_min: 10, y_min: 10, x_max: 100, y_max: 100 },
+                    confidence: 0.91,
+                    severity: "LOW",
+                },
+                select: { id: true },
+            }),
+            prisma.potholeReport.create({
+                data: {
+                    photoId: otherPhoto.id,
+                    boundingBox: { x_min: 120, y_min: 80, x_max: 300, y_max: 260 },
+                    confidence: 0.82,
+                    severity: "CRITICAL",
+                },
+                select: { id: true },
+            }),
+        ]);
+        reportIds.push(ownedReport.id, otherReport.id);
+        reportFixtures.ownedReportId = ownedReport.id;
+        reportFixtures.otherReportId = otherReport.id;
     });
     after(async () => {
+        if (reportIds.length > 0) {
+            await prisma.potholeReviewHistory.deleteMany({
+                where: { reportId: { in: reportIds } },
+            });
+            await prisma.potholeReport.deleteMany({ where: { id: { in: reportIds } } });
+        }
+        if (photoIds.length > 0) {
+            await prisma.photo.deleteMany({ where: { id: { in: photoIds } } });
+        }
         if (fixtureIds.length > 0) {
             await prisma.session.deleteMany({ where: { userId: { in: fixtureIds } } });
             await prisma.user.deleteMany({ where: { id: { in: fixtureIds } } });
@@ -148,6 +221,91 @@ describe("authentication API integration", { skip: !enabled }, () => {
     it("rejects unauthenticated API access and denies inspectors admin APIs", async () => {
         assert.equal((await request("/api/admin/users")).status, 401);
         assert.equal((await request("/api/admin/users", { cookie: inspectorCookie })).status, 403);
+    });
+    it("scopes report search to the inspector owner and lets admins see all reports", async () => {
+        assert.equal((await request("/api/reports")).status, 401);
+        const owned = await request(`/api/reports?search=${reportFixtures.ownedReportId}`, {
+            cookie: inspectorCookie,
+        });
+        const other = await request(`/api/reports?search=${reportFixtures.otherReportId}`, {
+            cookie: inspectorCookie,
+        });
+        const adminOwned = await request(`/api/reports?search=${reportFixtures.ownedReportId}`, {
+            cookie: adminCookie,
+        });
+        const adminOther = await request(`/api/reports?search=${reportFixtures.otherReportId}`, {
+            cookie: adminCookie,
+        });
+        assert.equal(owned.status, 200);
+        assert.equal((await owned.json()).reports.length, 1);
+        assert.equal((await other.json()).reports.length, 0);
+        assert.equal((await adminOwned.json()).reports.length, 1);
+        assert.equal((await adminOther.json()).reports.length, 1);
+    });
+    it("paginates and filters report results, and hides non-owned report details", async () => {
+        const filtered = await request("/api/reports?page=1&pageSize=1&severity=LOW", {
+            cookie: adminCookie,
+        });
+        const body = await filtered.json();
+        assert.equal(filtered.status, 200);
+        assert.equal(body.pagination.pageSize, 1);
+        assert.equal(body.pagination.total, 1);
+        assert.equal(body.reports[0].severity, "LOW");
+        const hidden = await request(`/api/reports/${reportFixtures.otherReportId}`, {
+            cookie: inspectorCookie,
+        });
+        assert.equal(hidden.status, 404);
+    });
+    it("allows administrators to review detections without changing AI output and records history", async () => {
+        const invalidSeverity = await request(`/api/reports/${reportFixtures.ownedReportId}/review`, {
+            method: "PATCH",
+            cookie: adminCookie,
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ reviewStatus: "APPROVED", verifiedSeverity: "URGENT" }),
+        });
+        const invalidStatus = await request(`/api/reports/${reportFixtures.ownedReportId}/review`, {
+            method: "PATCH",
+            cookie: adminCookie,
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ reviewStatus: "PENDING" }),
+        });
+        assert.equal(invalidSeverity.status, 400);
+        assert.equal(invalidStatus.status, 400);
+
+        const inspectorReview = await request(`/api/reports/${reportFixtures.ownedReportId}/review`, {
+            method: "PATCH",
+            cookie: inspectorCookie,
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ reviewStatus: "APPROVED", verifiedSeverity: "MEDIUM" }),
+        });
+        assert.equal(inspectorReview.status, 403);
+
+        const review = await request(`/api/reports/${reportFixtures.ownedReportId}/review`, {
+            method: "PATCH",
+            cookie: adminCookie,
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+                reviewStatus: "APPROVED",
+                verifiedSeverity: "MEDIUM",
+                notes: "Verified during integration test.",
+                reviewerId: reportFixtures.otherReportId,
+            }),
+        });
+        assert.equal(review.status, 200);
+        const admin = await prisma.user.findUniqueOrThrow({
+            where: { email: accounts.admin.email },
+            select: { id: true },
+        });
+        const saved = await prisma.potholeReport.findUniqueOrThrow({
+            where: { id: reportFixtures.ownedReportId },
+            include: { reviewHistory: true },
+        });
+        assert.equal(saved.severity, "LOW");
+        assert.equal(saved.confidence, 0.91);
+        assert.equal(saved.verifiedSeverity, "MEDIUM");
+        assert.equal(saved.reviewedById, admin.id);
+        assert.equal(saved.reviewHistory.length, 1);
+        assert.equal(saved.reviewHistory[0].reviewerId, admin.id);
     });
     it("invalidates an inspector's active session after deactivation", async () => {
         const inspector = await prisma.user.findUniqueOrThrow({

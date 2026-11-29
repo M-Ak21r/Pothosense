@@ -112,3 +112,30 @@ Verification:
 - `find . -path './.git' -prune -o -path './frontend/node_modules' -prune -o -path './frontend/.next' -prune -o -type f \( -name '*.ts' -o -name '*.tsx' -o -name '*.mts' -o -name '*.cts' \) -print` — no files found.
 
 The model was not loaded or evaluated on representative real road photos; no model accuracy metrics are claimed.
+
+## Stage 5: paginated reports and administrator review
+
+Implemented:
+
+- Added the server-paginated `/reports` dashboard with report-ID search, severity/review/processing filters, upload-date bounds, ownership-scoped summaries, loading/error/empty states, and a report-details route.
+- Added authenticated report-list/detail APIs with database-enforced inspector ownership and administrator-wide visibility. Original images are served by a private endpoint that verifies ownership and checks the stored path remains inside `UPLOAD_DIRECTORY`.
+- Persisted source image width/height from the validated AI response. The details page overlays every detection with an SVG using the source dimensions, lists confidence and AI/verified severity, and offers an OpenStreetMap preview only for valid EXIF GPS coordinates.
+- Added administrator approve/reject actions, required verified severity for approvals, optional bounded notes, session-derived reviewer identity, and transactional append-only review history. AI severity/confidence remain unchanged, and rejected detections are retained.
+- Added Stage 5 schema changes and the forward-only `20261129160000_report_review` migration. It adds nullable image/review fields and a review-history table without changing existing AI data. No new environment variables or dependencies were added.
+- Added report helper tests and extended the opt-in HTTP integration suite with report ownership, pagination/filtering, unauthorized access, review authorization, reviewer identity, AI-value preservation, and audit-history cases. Updated all Stage 5 user/API/database/architecture documentation.
+
+Verification run on 2026-11-29:
+
+- `cd frontend && npm test` — 29 passed, 0 failed; the opt-in HTTP suite is skipped unless configured.
+- `AUTH_TEST_BASE_URL=http://127.0.0.1:3000 DATABASE_URL=<isolated-PostGIS-test-url> npm test` — 42 passed, 0 failed, 0 skipped, including HTTP report and review API integration tests.
+- `cd frontend && npm run lint` — passed.
+- Prisma `validate` and `generate` — passed with Prisma 6.19.3.
+- `npm run db:migrate` against an isolated PostGIS database — all four migrations applied. Separately applied the Stage 5 migration to a database seeded with Stage 4 user/photo/report rows; AI severity `MEDIUM`, confidence `0.87`, and `PENDING` review state remained unchanged, while new nullable fields were null.
+- `cd frontend && DATABASE_URL=<test-url> npm run build` — passed; Next.js included all report pages and APIs.
+- AI-service `pytest -q` — 6 passed using its lightweight test dependencies; Starlette emitted an `httpx` deprecation warning. The real AI model was not loaded or evaluated.
+
+Limitations:
+
+- No browser-level visual test suite exists, so responsive layout and bounding-box alignment are validated by implementation/build rather than automated browser assertions.
+- OpenStreetMap previews require an external connection. GPS remains unavailable when the uploaded image contains no valid EXIF coordinates.
+- Maintenance tickets, automated ticket creation, and advanced geographic analytics remain out of scope.

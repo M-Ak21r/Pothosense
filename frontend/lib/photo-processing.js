@@ -163,6 +163,8 @@ export async function processPhoto({
           processingStatus: "COMPLETED",
           processingError: null,
           modelVersion,
+          imageWidth: result.image.width,
+          imageHeight: result.image.height,
         },
       });
     });
