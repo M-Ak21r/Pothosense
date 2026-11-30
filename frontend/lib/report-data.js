@@ -51,8 +51,8 @@ export function parseReportQuery(params) {
     page,
     pageSize,
     search,
+    severity,
     whereFilters: {
-      ...(severity ? { severity } : {}),
       ...(reviewStatus ? { reviewStatus } : {}),
       ...(Object.keys(photoFilters).length > 0 ? { photo: photoFilters } : {}),
     },
@@ -87,13 +87,32 @@ function serializePhotoLocation(photo) {
   };
 }
 
+export function addSeverityFilter(where, severity) {
+  if (!severity) return where;
+  const existingAnd = where.AND === undefined
+    ? []
+    : Array.isArray(where.AND) ? where.AND : [where.AND];
+  return {
+    ...where,
+    AND: [
+      ...existingAnd,
+      {
+        OR: [
+          { severity },
+          { verifiedSeverity: severity },
+        ],
+      },
+    ],
+  };
+}
+
 export async function listReports(prisma, user, params) {
   const parsed = parseReportQuery(params);
   if (!parsed) {
     return { status: 400, body: { error: "Invalid report filters or pagination." } };
   }
   const baseWhere = accessWhere(user);
-  const where = scopedWhere(user, parsed.whereFilters);
+  const where = addSeverityFilter(scopedWhere(user, parsed.whereFilters), parsed.severity);
   if (parsed.search) {
     if (!isValidUuid(parsed.search)) {
       return {

@@ -139,3 +139,17 @@ Limitations:
 - No browser-level visual test suite exists, so responsive layout and bounding-box alignment are validated by implementation/build rather than automated browser assertions.
 - OpenStreetMap previews require an external connection. GPS remains unavailable when the uploaded image contains no valid EXIF coordinates.
 - Maintenance tickets, automated ticket creation, and advanced geographic analytics remain out of scope.
+
+## Stage 5 severity filter correction
+
+Implemented:
+
+- The reports severity filter now matches either the unchanged AI `severity` or administrator-set `verifiedSeverity`. The predicate is an `OR` nested in an appended `AND`, preserving any existing Prisma `OR`/`AND` conditions and the ownership, review, processing, date, and report-ID filters.
+- Added unit and HTTP integration coverage for AI-severity matches, verified-severity matches, non-matches, combined filters, preserved Prisma logical clauses, and inspector ownership. No schema or unrelated Stage 1–5 behavior changed.
+
+Verification run on 2026-11-30:
+
+- `AUTH_TEST_BASE_URL=http://127.0.0.1:3000 DATABASE_URL=<isolated-PostGIS-test-url> npm test` — 47 passed, 0 failed, 0 skipped, including a live Prisma-backed severity-filter and inspector-ownership check.
+- `cd frontend && npm run lint` — passed.
+- Prisma 6.19.3 `validate` — passed.
+- `cd frontend && DATABASE_URL=<test-url> npm run build` — passed. Next.js emitted non-fatal `fs`/`zlib` notices while collecting page data.

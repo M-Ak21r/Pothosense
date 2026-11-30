@@ -256,6 +256,42 @@ describe("authentication API integration", { skip: !enabled }, () => {
         });
         assert.equal(hidden.status, 404);
     });
+    it("filters by AI or verified severity without exposing another inspector's reports", async () => {
+        await prisma.potholeReport.update({
+            where: { id: reportFixtures.ownedReportId },
+            data: { severity: "CRITICAL", verifiedSeverity: "MEDIUM" },
+        });
+        await prisma.potholeReport.update({
+            where: { id: reportFixtures.otherReportId },
+            data: { severity: "MEDIUM" },
+        });
+        const unmatched = await prisma.potholeReport.create({
+            data: {
+                photoId: photoIds[0],
+                boundingBox: { x_min: 400, y_min: 300, x_max: 500, y_max: 400 },
+                confidence: 0.75,
+                severity: "CRITICAL",
+                verifiedSeverity: "LOW",
+            },
+            select: { id: true },
+        });
+        reportIds.push(unmatched.id);
+
+        const adminResults = await request("/api/reports?severity=MEDIUM", {
+            cookie: adminCookie,
+        });
+        const inspectorResults = await request("/api/reports?severity=MEDIUM", {
+            cookie: inspectorCookie,
+        });
+        assert.deepEqual(
+            (await adminResults.json()).reports.map(({ id }) => id).sort(),
+            [reportFixtures.ownedReportId, reportFixtures.otherReportId].sort(),
+        );
+        assert.deepEqual(
+            (await inspectorResults.json()).reports.map(({ id }) => id),
+            [reportFixtures.ownedReportId],
+        );
+    });
     it("allows administrators to review detections without changing AI output and records history", async () => {
         const invalidSeverity = await request(`/api/reports/${reportFixtures.ownedReportId}/review`, {
             method: "PATCH",
@@ -300,7 +336,7 @@ describe("authentication API integration", { skip: !enabled }, () => {
             where: { id: reportFixtures.ownedReportId },
             include: { reviewHistory: true },
         });
-        assert.equal(saved.severity, "LOW");
+        assert.equal(saved.severity, "CRITICAL");
         assert.equal(saved.confidence, 0.91);
         assert.equal(saved.verifiedSeverity, "MEDIUM");
         assert.equal(saved.reviewedById, admin.id);
