@@ -2,7 +2,7 @@
 
 ## PostgreSQL and Prisma
 
-The database provider is PostgreSQL. `frontend/prisma/schema.prisma` contains the Stage 1 domain models, authentication `Session` model, `User.isActive` account-state field, Stage 4 photo processing metadata, and Stage 5 human-review fields/history. Prisma schema configuration reads `DATABASE_URL` from `frontend/.env`; see `frontend/.env.example` for a local template.
+The database provider is PostgreSQL. `frontend/prisma/schema.prisma` contains the Stage 1 domain models, authentication `Session` model, `User.isActive` account-state field, Stage 4 photo processing metadata, Stage 5 human-review fields/history, and Stage 6 maintenance-ticket lifecycle/history. Prisma schema configuration reads `DATABASE_URL` from `frontend/.env`; see `frontend/.env.example` for a local template.
 
 Run the local PostGIS-enabled database from the repository root:
 
@@ -29,16 +29,18 @@ The initial SQL migration enables PostGIS, adds `Photo.location` as `geography(P
 
 The Stage 5 `20261129160000_report_review` migration adds nullable source `imageWidth`/`imageHeight` dimensions to `Photo`; nullable `verifiedSeverity`, `reviewedAt`, and `reviewNotes` to `PotholeReport`; and the append-only `PotholeReviewHistory` table. History stores the resulting review status, optional verified severity, notes, reviewer, and timestamp with restrictive foreign keys and report/reviewer timestamp indexes. Existing reports remain `PENDING` with null verified severity/review metadata; previously stored AI severity and confidence are unchanged.
 
+The Stage 6 `20261130053000_maintenance_tickets` migration updates the existing ticket enums (`PENDING` becomes `OPEN`; ticket priority `CRITICAL` becomes `URGENT`, with `HIGH` and `CANCELLED` added as appropriate), and extends the existing team/ticket models. Teams gain contact fields and an active flag. Tickets gain creator/assigner references, notes, and assignment time; ticket updates gain previous/new status, team, and priority snapshots. The existing unique `MaintenanceTicket.reportId` index continues to enforce one ticket per report. AI report severity/confidence and review history are not changed.
+
 ## Entities and relations
 
-- `User`: unique email, bcrypt password hash, role, active state, and creation time; relates to uploaded photos, reviewed reports, ticket updates, and sessions.
+- `User`: unique email, bcrypt password hash, role, active state, and creation time; relates to uploaded photos, reviewed reports, ticket updates, created/assigned tickets, and sessions.
 - `Session`: UUID, user relation, SHA-256 hash of a random opaque session token, expiry, and creation time. The raw token exists only in the HTTP-only browser cookie and is not stored in the database.
 - `Photo`: required uploader, private file path, nullable decimal latitude/longitude/accuracy, optional source image dimensions, processing state, safe processing error, model/checkpoint version, and reports.
 - `PotholeReport`: required photo, JSON bounding box, AI confidence/severity, review state, nullable verified severity/reviewer/timestamp/notes, and review-history entries. AI fields are not changed by human review.
 - `PotholeReviewHistory`: immutable review-action snapshot with report, status, optional verified severity, administrator, optional notes, and creation timestamp. Updates create new history rows rather than overwriting prior actions.
-- `MaintenanceTeam`: team name, optional description, and assigned tickets.
-- `MaintenanceTicket`: exactly one unique report, optional team, priority, status, and optional resolution time.
-- `TicketUpdate`: required ticket and updating user, status snapshot, optional notes/evidence path, and creation time.
+- `MaintenanceTeam`: team name, optional description/contact email/contact phone, active state, and assigned tickets. Inactive teams cannot be assigned through the server APIs.
+- `MaintenanceTicket`: exactly one unique approved report, optional assigned team, `LOW`/`MEDIUM`/`HIGH`/`URGENT` priority, `OPEN`/`ASSIGNED`/`IN_PROGRESS`/`RESOLVED`/`CANCELLED` status, creator/assigner references, notes, and creation/assignment/resolution timestamps.
+- `TicketUpdate`: append-only application history with required ticket and authenticated actor, optional previous/new status, team and priority values, notes, and creation time. Ticket changes and their history row are committed in the same transaction.
 
 UUID primary keys and database foreign keys are used throughout. `MaintenanceTicket.reportId` is unique, so the database prevents multiple tickets for a report. Enum defaults set new users to `INSPECTOR`, photos/reports/tickets to their initial statuses. Foreign-key deletions use PostgreSQL/Prisma's restrictive default to avoid silently deleting audit history.
 

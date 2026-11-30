@@ -40,9 +40,12 @@ const accounts = {
 const fixtureIds = [];
 const reportIds = [];
 const photoIds = [];
+const ticketIds = [];
+const teamIds = [];
 const reportFixtures = {};
 let adminCookie = "";
 let inspectorCookie = "";
+let secondInspectorCookie = "";
 let loginIpCounter = 0;
 function request(path, options = {}) {
     const { cookie, origin = appOrigin, testIp, ...init } = options;
@@ -148,6 +151,13 @@ describe("authentication API integration", { skip: !enabled }, () => {
         reportFixtures.otherReportId = otherReport.id;
     });
     after(async () => {
+        if (ticketIds.length > 0) {
+            await prisma.ticketUpdate.deleteMany({ where: { ticketId: { in: ticketIds } } });
+            await prisma.maintenanceTicket.deleteMany({ where: { id: { in: ticketIds } } });
+        }
+        if (teamIds.length > 0) {
+            await prisma.maintenanceTeam.deleteMany({ where: { id: { in: teamIds } } });
+        }
         if (reportIds.length > 0) {
             await prisma.potholeReviewHistory.deleteMany({
                 where: { reportId: { in: reportIds } },
@@ -172,6 +182,11 @@ describe("authentication API integration", { skip: !enabled }, () => {
         const response = await login(accounts.inspector.email);
         assert.equal(response.status, 200);
         inspectorCookie = cookieFrom(response);
+    });
+    it("allows a second inspector to log in", async () => {
+        const response = await login(accounts.secondInspector.email);
+        assert.equal(response.status, 200);
+        secondInspectorCookie = cookieFrom(response);
     });
     it("rejects invalid credentials without disclosing whether an account exists", async () => {
         const knownAccount = await login(accounts.admin.email, "incorrect-password-2026");
@@ -342,6 +357,334 @@ describe("authentication API integration", { skip: !enabled }, () => {
         assert.equal(saved.reviewedById, admin.id);
         assert.equal(saved.reviewHistory.length, 1);
         assert.equal(saved.reviewHistory[0].reviewerId, admin.id);
+    });
+    it("creates tickets only from approved reports and records the authenticated administrator", async () => {
+        const [pendingReport, rejectedReport, concurrentReport] = await Promise.all([
+            prisma.potholeReport.create({
+                data: {
+                    photoId: photoIds[0],
+                    boundingBox: { x_min: 40, y_min: 50, x_max: 140, y_max: 160 },
+                    confidence: 0.77,
+                    severity: "MEDIUM",
+                },
+                select: { id: true },
+            }),
+            prisma.potholeReport.create({
+                data: {
+                    photoId: photoIds[0],
+                    boundingBox: { x_min: 160, y_min: 170, x_max: 260, y_max: 280 },
+                    confidence: 0.72,
+                    severity: "LOW",
+                },
+                select: { id: true },
+            }),
+            prisma.potholeReport.create({
+                data: {
+                    photoId: photoIds[0],
+                    boundingBox: { x_min: 300, y_min: 310, x_max: 420, y_max: 430 },
+                    confidence: 0.88,
+                    severity: "MEDIUM",
+                },
+                select: { id: true },
+            }),
+        ]);
+        reportIds.push(pendingReport.id, rejectedReport.id, concurrentReport.id);
+        reportFixtures.pendingReportId = pendingReport.id;
+        reportFixtures.rejectedReportId = rejectedReport.id;
+        reportFixtures.concurrentReportId = concurrentReport.id;
+
+        const admin = await prisma.user.findUniqueOrThrow({
+            where: { email: accounts.admin.email },
+            select: { id: true },
+        });
+        const spoofedActor = await request("/api/maintenance/tickets", {
+            method: "POST",
+            cookie: adminCookie,
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+                reportId: reportFixtures.ownedReportId,
+                priority: "HIGH",
+                createdById: fixtureId,
+            }),
+        });
+        assert.equal(spoofedActor.status, 400);
+
+        const createdResponse = await request("/api/maintenance/tickets", {
+            method: "POST",
+            cookie: adminCookie,
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+                reportId: reportFixtures.ownedReportId,
+                priority: "HIGH",
+                notes: "Schedule a repair crew.",
+            }),
+        });
+        assert.equal(createdResponse.status, 201);
+        const created = await createdResponse.json();
+        ticketIds.push(created.ticket.id);
+        const savedTicket = await prisma.maintenanceTicket.findUniqueOrThrow({
+            where: { id: created.ticket.id },
+            include: { updates: true, report: true },
+        });
+        assert.equal(savedTicket.createdById, admin.id);
+        assert.equal(savedTicket.status, "OPEN");
+        assert.equal(savedTicket.report.severity, "CRITICAL");
+        assert.equal(savedTicket.report.confidence, 0.91);
+        assert.equal(savedTicket.report.verifiedSeverity, "MEDIUM");
+        assert.equal(savedTicket.updates.length, 1);
+        assert.equal(savedTicket.updates[0].updatedById, admin.id);
+        assert.equal(savedTicket.updates[0].newStatus, "OPEN");
+
+        const rejectedReview = await request(`/api/reports/${reportFixtures.rejectedReportId}/review`, {
+            method: "PATCH",
+            cookie: adminCookie,
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ reviewStatus: "REJECTED", notes: "Not a pothole." }),
+        });
+        assert.equal(rejectedReview.status, 200);
+        for (const id of [reportFixtures.pendingReportId, reportFixtures.rejectedReportId]) {
+            const response = await request("/api/maintenance/tickets", {
+                method: "POST",
+                cookie: adminCookie,
+                headers: { "content-type": "application/json" },
+                body: JSON.stringify({ reportId: id, priority: "LOW" }),
+            });
+            assert.equal(response.status, 409);
+        }
+
+        const duplicates = await Promise.all([1, 2].map(() => request("/api/maintenance/tickets", {
+            method: "POST",
+            cookie: adminCookie,
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ reportId: reportFixtures.ownedReportId, priority: "HIGH" }),
+        })));
+        assert.deepEqual(duplicates.map(({ status }) => status), [409, 409]);
+    });
+    it("prevents concurrent duplicate creation with the database unique constraint", async () => {
+        const approval = await request(`/api/reports/${reportFixtures.concurrentReportId}/review`, {
+            method: "PATCH",
+            cookie: adminCookie,
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ reviewStatus: "APPROVED", verifiedSeverity: "MEDIUM" }),
+        });
+        assert.equal(approval.status, 200);
+        const responses = await Promise.all([1, 2].map(() => request("/api/maintenance/tickets", {
+            method: "POST",
+            cookie: adminCookie,
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ reportId: reportFixtures.concurrentReportId, priority: "MEDIUM" }),
+        })));
+        assert.deepEqual(responses.map(({ status }) => status).sort(), [201, 409]);
+        const successful = await responses.find(({ status }) => status === 201).json();
+        ticketIds.push(successful.ticket.id);
+    });
+    it("lets inspectors view only their own tickets and prevents every ticket mutation", async () => {
+        const forbiddenCreate = await request("/api/maintenance/tickets", {
+            method: "POST",
+            cookie: inspectorCookie,
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ reportId: reportFixtures.ownedReportId, priority: "LOW" }),
+        });
+        assert.equal(forbiddenCreate.status, 403);
+        const ownedTicketId = ticketIds[0];
+        for (const pathAndBody of [
+            [`/api/maintenance/tickets/${ownedTicketId}`, { notes: "Inspector edit" }],
+            [`/api/maintenance/tickets/${ownedTicketId}/status`, { status: "CANCELLED" }],
+            [`/api/maintenance/tickets/${ownedTicketId}/assignment`, {
+                teamId: "00000000-0000-4000-8000-000000000001",
+            }],
+        ]) {
+            const response = await request(pathAndBody[0], {
+                method: "PATCH",
+                cookie: inspectorCookie,
+                headers: { "content-type": "application/json" },
+                body: JSON.stringify(pathAndBody[1]),
+            });
+            assert.equal(response.status, 403);
+        }
+
+        const otherApproval = await request(`/api/reports/${reportFixtures.otherReportId}/review`, {
+            method: "PATCH",
+            cookie: adminCookie,
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ reviewStatus: "APPROVED", verifiedSeverity: "CRITICAL" }),
+        });
+        assert.equal(otherApproval.status, 200);
+        const otherTicketResponse = await request("/api/maintenance/tickets", {
+            method: "POST",
+            cookie: adminCookie,
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ reportId: reportFixtures.otherReportId, priority: "LOW" }),
+        });
+        assert.equal(otherTicketResponse.status, 201);
+        const otherTicket = await otherTicketResponse.json();
+        ticketIds.push(otherTicket.ticket.id);
+
+        assert.equal((await request(`/api/maintenance/tickets/${ownedTicketId}`, {
+            cookie: inspectorCookie,
+        })).status, 200);
+        assert.equal((await request(`/api/maintenance/tickets/${otherTicket.ticket.id}`, {
+            cookie: inspectorCookie,
+        })).status, 404);
+        const ownList = await request("/api/maintenance/tickets", { cookie: inspectorCookie });
+        const listed = await ownList.json();
+        assert.equal(ownList.status, 200);
+        assert.ok(listed.tickets.some(({ id }) => id === ownedTicketId));
+        assert.ok(!listed.tickets.some(({ id }) => id === otherTicket.ticket.id));
+    });
+    it("requires active teams, enforces status transitions, and records assignment/status history", async () => {
+        const teamResponse = await request("/api/maintenance/teams", {
+            method: "POST",
+            cookie: adminCookie,
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+                teamName: `Road crew ${fixtureId}`,
+                description: "Municipal patching team",
+                contactEmail: "crew@example.test",
+                contactPhone: "555-0100",
+            }),
+        });
+        assert.equal(teamResponse.status, 201);
+        const { team } = await teamResponse.json();
+        teamIds.push(team.id);
+        const teamEdit = await request(`/api/maintenance/teams/${team.id}`, {
+            method: "PATCH",
+            cookie: adminCookie,
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+                teamName: `Updated road crew ${fixtureId}`,
+                description: "Updated patching crew details",
+            }),
+        });
+        assert.equal(teamEdit.status, 200);
+        assert.equal((await teamEdit.json()).team.description, "Updated patching crew details");
+        const inactive = await request(`/api/maintenance/teams/${team.id}`, {
+            method: "PATCH",
+            cookie: adminCookie,
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ isActive: false }),
+        });
+        assert.equal(inactive.status, 200);
+
+        const ticketId = ticketIds[0];
+        const inactiveAssignment = await request(`/api/maintenance/tickets/${ticketId}/assignment`, {
+            method: "PATCH",
+            cookie: adminCookie,
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ teamId: team.id }),
+        });
+        assert.equal(inactiveAssignment.status, 409);
+        const invalidTransition = await request(`/api/maintenance/tickets/${ticketId}/status`, {
+            method: "PATCH",
+            cookie: adminCookie,
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ status: "RESOLVED" }),
+        });
+        assert.equal(invalidTransition.status, 409);
+
+        const activated = await request(`/api/maintenance/teams/${team.id}`, {
+            method: "PATCH",
+            cookie: adminCookie,
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ isActive: true }),
+        });
+        assert.equal(activated.status, 200);
+        const assignment = await request(`/api/maintenance/tickets/${ticketId}/assignment`, {
+            method: "PATCH",
+            cookie: adminCookie,
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+                teamId: team.id,
+                assignedById: "00000000-0000-4000-8000-000000000002",
+            }),
+        });
+        assert.equal(assignment.status, 400);
+        const assigned = await request(`/api/maintenance/tickets/${ticketId}/assignment`, {
+            method: "PATCH",
+            cookie: adminCookie,
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ teamId: team.id, notes: "Assigned to municipal crew." }),
+        });
+        assert.equal(assigned.status, 200);
+        const ticketEdit = await request(`/api/maintenance/tickets/${ticketId}`, {
+            method: "PATCH",
+            cookie: adminCookie,
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ priority: "URGENT", notes: "Start work this week." }),
+        });
+        assert.equal(ticketEdit.status, 200);
+        const inProgress = await request(`/api/maintenance/tickets/${ticketId}/status`, {
+            method: "PATCH",
+            cookie: adminCookie,
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ status: "IN_PROGRESS" }),
+        });
+        assert.equal(inProgress.status, 200);
+        const resolved = await request(`/api/maintenance/tickets/${ticketId}/status`, {
+            method: "PATCH",
+            cookie: adminCookie,
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ status: "RESOLVED" }),
+        });
+        assert.equal(resolved.status, 200);
+
+        const admin = await prisma.user.findUniqueOrThrow({
+            where: { email: accounts.admin.email },
+            select: { id: true },
+        });
+        const saved = await prisma.maintenanceTicket.findUniqueOrThrow({
+            where: { id: ticketId },
+            include: { updates: { orderBy: { createdAt: "asc" } } },
+        });
+        assert.equal(saved.assignedTeamId, team.id);
+        assert.equal(saved.assignedById, admin.id);
+        assert.ok(saved.assignedAt);
+        assert.equal(saved.status, "RESOLVED");
+        assert.ok(saved.updates.some((entry) =>
+            entry.updatedById === admin.id &&
+            entry.previousTeamId === null &&
+            entry.newTeamId === team.id &&
+            entry.previousStatus === "OPEN" &&
+            entry.newStatus === "ASSIGNED",
+        ));
+        assert.ok(saved.updates.some((entry) =>
+            entry.updatedById === admin.id &&
+            entry.previousPriority === "HIGH" &&
+            entry.newPriority === "URGENT" &&
+            entry.notes === "Start work this week.",
+        ));
+        assert.ok(saved.updates.some((entry) =>
+            entry.updatedById === admin.id &&
+            entry.previousStatus === "ASSIGNED" &&
+            entry.newStatus === "IN_PROGRESS",
+        ));
+        assert.ok(saved.updates.some((entry) =>
+            entry.updatedById === admin.id &&
+            entry.previousStatus === "IN_PROGRESS" &&
+            entry.newStatus === "RESOLVED",
+        ));
+    });
+    it("filters and paginates ticket lists by status, priority, and date range", async () => {
+        const day = new Date().toISOString().slice(0, 10);
+        const firstPage = await request(`/api/maintenance/tickets?status=OPEN&from=${day}&to=${day}&page=1&pageSize=1`, {
+            cookie: adminCookie,
+        });
+        const secondPage = await request(`/api/maintenance/tickets?status=OPEN&from=${day}&to=${day}&page=2&pageSize=1`, {
+            cookie: adminCookie,
+        });
+        const first = await firstPage.json();
+        const second = await secondPage.json();
+        assert.equal(firstPage.status, 200);
+        assert.equal(secondPage.status, 200);
+        assert.equal(first.pagination.total, 2);
+        assert.equal(first.pagination.pageCount, 2);
+        assert.equal(first.tickets.length, 1);
+        assert.equal(second.tickets.length, 1);
+        assert.notEqual(first.tickets[0].id, second.tickets[0].id);
+        const filtered = await request(`/api/maintenance/tickets?priority=MEDIUM&status=OPEN&from=${day}&to=${day}`, {
+            cookie: adminCookie,
+        });
+        assert.equal((await filtered.json()).pagination.total, 1);
     });
     it("invalidates an inspector's active session after deactivation", async () => {
         const inspector = await prisma.user.findUniqueOrThrow({

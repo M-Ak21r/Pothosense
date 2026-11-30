@@ -153,3 +153,28 @@ Verification run on 2026-11-30:
 - `cd frontend && npm run lint` — passed.
 - Prisma 6.19.3 `validate` — passed.
 - `cd frontend && DATABASE_URL=<test-url> npm run build` — passed. Next.js emitted non-fatal `fs`/`zlib` notices while collecting page data.
+
+## Stage 6: maintenance ticket management
+
+Implemented:
+
+- Reused the existing `MaintenanceTeam`, `MaintenanceTicket`, and `TicketUpdate` models. Added a forward-only migration for team contact/active fields, creator/assigner and assignment metadata, ticket notes, lifecycle/priority enums, and old/new status/team/priority history snapshots. Preserved the unique ticket-per-report index and existing AI/review data.
+- Added authenticated paginated ticket APIs with status, priority, team, and date filters; report-owner scoping for inspectors; administrator-only creation/edit/assignment/status routes; and administrator team list/create/edit/activation APIs.
+- Ticket creation locks and verifies an approved report in a transaction; concurrent duplicates are rejected by the existing database unique constraint. Assignment locks and verifies an active team. Status transitions are checked server-side, and each creation, assignment, status, priority, or notes change appends its actor-derived history row in the same transaction.
+- Added the ticket list and details pages, private linked-image/detection and GPS/map displays, ticket history, administrator controls, read-only inspector views, and maintenance-team management. Added dashboard navigation and updated API, database, architecture, user-guide, and README documentation.
+- Added focused unit tests and expanded the opt-in PostgreSQL/PostGIS HTTP integration suite for approved/pending/rejected creation, concurrent duplicates, role and ownership enforcement, inactive teams, lifecycle validation, history actor/assignment/status data, and filters/pagination.
+
+Verification run on 2026-11-30:
+
+- `cd frontend && npm test` — 45 passed; the opt-in HTTP integration suite was not enabled in this run.
+- `cd frontend && DATABASE_URL=<isolated-PostGIS-test-url> AUTH_TEST_BASE_URL=http://127.0.0.1:3000 npm test` — 65 passed, 0 failed, 0 skipped, including Stage 1–5 frontend tests and live Prisma-backed API integration tests against a temporary isolated PostGIS database.
+- `cd frontend && npm run lint` — passed.
+- `cd frontend && DATABASE_URL=<isolated-PostGIS-test-url> npm run db:migrate` — applied the five checked-in migrations to the isolated database; a subsequent deploy reported no pending migrations.
+- `cd frontend && DATABASE_URL=<isolated-PostGIS-test-url> npx prisma validate` and `npx prisma generate` — passed with Prisma 6.19.3.
+- `cd frontend && DATABASE_URL=<isolated-PostGIS-test-url> npm run build` — passed. Next.js emitted non-fatal `Couldn't load fs` and `Couldn't load zlib` notices while collecting page data.
+
+Known limitations:
+
+- No browser-level visual or accessibility automation exists; page presentation is covered by lint/build and the ticket APIs by unit/integration tests.
+- Maintenance teams have no separate login, dispatch/notification integration, or automated ticket creation. Inspectors can read tickets for their reports but cannot change them.
+- The AI-service Python test suite was not run for this frontend-only stage.
