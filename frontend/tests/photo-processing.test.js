@@ -134,6 +134,8 @@ it("stores multiple detections and completes processing", async () => {
   assert.equal(result.body.detectionCount, 3);
   assert.equal(state.photo.processingStatus, "COMPLETED");
   assert.equal(state.photo.modelVersion, "pothole-model@abc123");
+  assert.equal(state.photo.imageWidth, 1000);
+  assert.equal(state.photo.imageHeight, 1000);
   assert.deepEqual(state.reports.map((report) => report.severity), ["CRITICAL", "MEDIUM", "LOW"]);
 });
 

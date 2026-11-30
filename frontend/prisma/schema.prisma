@@ -48,15 +48,16 @@ enum TicketStatus {
 }
 
 model User {
-  id              String          @id @default(uuid()) @db.Uuid
+  id              String                 @id @default(uuid()) @db.Uuid
   name            String
-  email           String          @unique
+  email           String                 @unique
   passwordHash    String
-  role            UserRole        @default(INSPECTOR)
-  isActive        Boolean         @default(true)
-  createdAt       DateTime        @default(now())
-  uploadedPhotos  Photo[]         @relation("PhotoUploader")
-  reviewedReports PotholeReport[] @relation("ReportReviewer")
+  role            UserRole               @default(INSPECTOR)
+  isActive        Boolean                @default(true)
+  createdAt       DateTime               @default(now())
+  uploadedPhotos  Photo[]                @relation("PhotoUploader")
+  reviewedReports PotholeReport[]        @relation("ReportReviewer")
+  reportReviews   PotholeReviewHistory[]
   ticketUpdates   TicketUpdate[]
   sessions        Session[]
 
@@ -85,6 +86,8 @@ model Photo {
   latitude         Decimal?                               @db.Decimal(9, 6)
   longitude        Decimal?                               @db.Decimal(10, 6)
   gpsAccuracy      Decimal?                               @db.Decimal(8, 2)
+  imageWidth       Int?
+  imageHeight      Int?
   location         Unsupported("geography(Point, 4326)")?
   uploadedAt       DateTime                               @default(now())
   processingStatus ProcessingStatus                       @default(PENDING)
@@ -98,22 +101,41 @@ model Photo {
 }
 
 model PotholeReport {
-  id           String             @id @default(uuid()) @db.Uuid
-  photoId      String             @db.Uuid
-  photo        Photo              @relation(fields: [photoId], references: [id])
-  boundingBox  Json
-  confidence   Float
-  severity     Severity
-  reviewStatus ReviewStatus       @default(PENDING)
-  reviewedById String?            @db.Uuid
-  reviewedBy   User?              @relation("ReportReviewer", fields: [reviewedById], references: [id])
-  createdAt    DateTime           @default(now())
-  ticket       MaintenanceTicket?
+  id               String                 @id @default(uuid()) @db.Uuid
+  photoId          String                 @db.Uuid
+  photo            Photo                  @relation(fields: [photoId], references: [id])
+  boundingBox      Json
+  confidence       Float
+  severity         Severity
+  reviewStatus     ReviewStatus           @default(PENDING)
+  verifiedSeverity Severity?
+  reviewedById     String?                @db.Uuid
+  reviewedBy       User?                  @relation("ReportReviewer", fields: [reviewedById], references: [id])
+  reviewedAt       DateTime?
+  reviewNotes      String?
+  createdAt        DateTime               @default(now())
+  ticket           MaintenanceTicket?
+  reviewHistory    PotholeReviewHistory[]
 
   @@index([photoId])
   @@index([reviewStatus, createdAt])
   @@index([severity, createdAt])
   @@index([reviewedById])
+}
+
+model PotholeReviewHistory {
+  id               String        @id @default(uuid()) @db.Uuid
+  reportId         String        @db.Uuid
+  report           PotholeReport @relation(fields: [reportId], references: [id])
+  reviewStatus     ReviewStatus
+  verifiedSeverity Severity?
+  reviewerId       String        @db.Uuid
+  reviewer         User          @relation(fields: [reviewerId], references: [id])
+  notes            String?
+  createdAt        DateTime      @default(now())
+
+  @@index([reportId, createdAt])
+  @@index([reviewerId, createdAt])
 }
 
 model MaintenanceTeam {

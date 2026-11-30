@@ -15,8 +15,10 @@ Pothosense is a municipal road-monitoring platform. Stage 4 adds private road-ph
 - GPS latitude/longitude and GPSDOP accuracy are extracted from valid EXIF when available; missing or invalid coordinates remain null. The original image bytes are preserved.
 - Processing state transitions, sanitized failure messages, timeout handling, and owner-initiated retry without deleting the original upload.
 - Provisional visual severity estimate based only on each detection box's share of the image area; all results need authorized review.
+- Paginated, filterable `/reports` dashboard with inspector ownership scoping, protected original-image delivery, bounding-box details, and OpenStreetMap previews for valid GPS metadata.
+- Administrator review of each detection, with verified severity stored separately from AI severity/confidence and append-only review history.
 
-There is no public registration. Report review, maps, maintenance tickets, and video processing are not implemented.
+There is no public registration. Automatic maintenance tickets, ticket management, and video processing are not implemented. The map is a report-level OpenStreetMap preview only.
 
 ## Technology
 
@@ -128,7 +130,7 @@ Start the frontend from `frontend/`:
 npm run dev
 ```
 
-The Next.js development server is available at <http://localhost:3000>. Sign in at `/login`; the first administrator can then create inspector and administrator accounts. Authenticated users can upload and review their photos from `/photos`.
+The Next.js development server is available at <http://localhost:3000>. Sign in at `/login`; the first administrator can then create inspector and administrator accounts. Authenticated users can upload photos from `/photos` and view reports at `/reports`. Administrators can review detection results; inspectors see only reports from their own uploads.
 
 Download and verify the selected model checkpoint from its published model card. From the repository root:
 
@@ -160,13 +162,13 @@ npm test
 npm run build
 ```
 
-The default test run covers credential validation, request-origin checks, rate limits, bounded uploads, EXIF GPS parsing, AI configuration, and photo processing outcomes. From `ai-service/`, run `python -m pytest` for FastAPI endpoint tests. HTTP authentication integration tests use a disposable PostGIS database with migrations applied and no active administrator accounts, with the frontend running against that same database:
+The default test run covers credential validation, request-origin checks, rate limits, bounded uploads, EXIF GPS parsing, AI configuration, photo processing outcomes, and report filtering/review behavior. From `ai-service/`, run `python -m pytest` for FastAPI endpoint tests. HTTP authentication integration tests use a disposable PostGIS database with migrations applied and no active administrator accounts, with the frontend running against that same database:
 
 ```sh
 AUTH_TEST_BASE_URL=http://127.0.0.1:3000 npm test
 ```
 
-The integration tests create and clean up their own accounts. They exercise login, authorization, account deactivation, logout, concurrent admin demotions, origin rejection, and the HTTP 429 response. Photo processing tests mock the AI service; model performance on real municipal imagery has not been evaluated. The login limiter is in-memory and is not suitable for horizontally scaled deployments.
+The integration tests create and clean up their own accounts, photos, and reports. They exercise login, authorization, report ownership, pagination/filtering, report-review permissions and audit history, account deactivation, logout, concurrent admin demotions, origin rejection, and the HTTP 429 response. Photo processing tests mock the AI service; model performance on real municipal imagery has not been evaluated. The login limiter is in-memory and is not suitable for horizontally scaled deployments.
 
 ## Documentation
 

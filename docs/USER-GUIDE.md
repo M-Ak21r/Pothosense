@@ -9,7 +9,7 @@ The browser stores only an HTTP-only session cookie; it cannot be read by client
 ## Roles and administration
 
 - **Inspector:** may sign in, submit road photos, and view detection results for photos they uploaded.
-- **Admin:** may use inspector-level areas and `/admin/users`. Administrators can view account name, email, role, creation date, and active state; create inspector/admin accounts; change roles; and deactivate/reactivate accounts. Passwords cannot be viewed or retrieved.
+- **Admin:** may use inspector-level areas, review all reports, and use `/admin/users`. Administrators can view account name, email, role, creation date, and active state; create inspector/admin accounts; change roles; and deactivate/reactivate accounts. Passwords cannot be viewed or retrieved.
 
 Administrators cannot remove their own access. The last active administrator cannot be demoted or deactivated. Contact an administrator for access problems; password reset and self-service account recovery are not implemented.
 
@@ -30,3 +30,13 @@ Severity is a provisional estimate based on each bounding box's fraction of the 
 If processing fails because the AI service is unavailable, times out, or rejects a response, the photo remains stored and can be retried. The AI model must be installed and verified by the operator. See [AI model documentation](AI-MODEL.md) for provenance and limitations.
 
 If the server reports incomplete AI service configuration, an administrator must configure both the private server-side `AI_SERVICE_URL` and `AI_SERVICE_TOKEN`. Neither setting is exposed to the browser.
+
+## Pothole reports and human review
+
+Open **Pothole reports** from the dashboard or at `/reports`. Results are server-paginated and can be searched by full report ID and filtered by AI severity, review status, photo processing status, and upload date. Inspectors see only detections associated with their own photographs. Administrators see reports from all inspectors.
+
+Select a report to view its unchanged original photo, all detection boxes scaled to the saved source dimensions, each AI confidence/severity, and any verified severity. A missing GPS position is shown as `Location unavailable — photograph does not contain valid GPS metadata.` Valid EXIF coordinates are displayed with available GPSDOP and an OpenStreetMap preview/link.
+
+Administrators can select each detection and approve it with a verified severity or reject it, optionally recording review notes. AI severity and confidence remain unchanged. Review status and current reviewer metadata are shown with a review history that retains each later correction. A rejected detection is retained rather than deleted. Inspectors can view reports and history but cannot submit or change reviews.
+
+AI output is advisory; this review screen does not create maintenance tickets or assign repair work.
