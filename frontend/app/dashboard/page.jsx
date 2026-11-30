@@ -2,6 +2,7 @@ import Link from "next/link";
 import {
   ArrowUpRight,
   ClipboardList,
+  ClipboardCheck,
   ImagePlus,
   MapPinned,
   ShieldCheck,
@@ -30,6 +31,15 @@ export default async function DashboardPage() {
         : "Browse reports from your uploaded photographs.",
       icon: ClipboardList,
       iconClass: "bg-sky-50 text-sky-800",
+    },
+    {
+      href: "/maintenance/tickets",
+      title: "Maintenance tickets",
+      description: user.role === "ADMIN"
+        ? "Create and manage maintenance work from approved reports."
+        : "View maintenance tickets for your reports.",
+      icon: ClipboardCheck,
+      iconClass: "bg-amber-50 text-amber-800",
     },
     ...(user.role === "ADMIN" ? [{
       href: "/admin/users",

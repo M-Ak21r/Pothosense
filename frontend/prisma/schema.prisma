@@ -30,7 +30,8 @@ enum Severity {
 enum TicketPriority {
   LOW
   MEDIUM
-  CRITICAL
+  HIGH
+  URGENT
 }
 
 enum ReviewStatus {
@@ -41,10 +42,11 @@ enum ReviewStatus {
 }
 
 enum TicketStatus {
-  PENDING
+  OPEN
   ASSIGNED
   IN_PROGRESS
   RESOLVED
+  CANCELLED
 }
 
 model User {
@@ -59,6 +61,8 @@ model User {
   reviewedReports PotholeReport[]        @relation("ReportReviewer")
   reportReviews   PotholeReviewHistory[]
   ticketUpdates   TicketUpdate[]
+  createdTickets  MaintenanceTicket[]    @relation("TicketCreator")
+  assignedTickets MaintenanceTicket[]    @relation("TicketAssigner")
   sessions        Session[]
 
   @@index([role])
@@ -139,11 +143,14 @@ model PotholeReviewHistory {
 }
 
 model MaintenanceTeam {
-  id          String              @id @default(uuid()) @db.Uuid
-  teamName    String
-  description String?
-  createdAt   DateTime            @default(now())
-  tickets     MaintenanceTicket[]
+  id           String              @id @default(uuid()) @db.Uuid
+  teamName     String
+  description  String?
+  contactEmail String?
+  contactPhone String?
+  isActive     Boolean             @default(true)
+  createdAt    DateTime            @default(now())
+  tickets      MaintenanceTicket[]
 
   @@index([teamName])
   @@index([createdAt])
@@ -155,13 +162,21 @@ model MaintenanceTicket {
   report         PotholeReport    @relation(fields: [reportId], references: [id])
   assignedTeamId String?          @db.Uuid
   assignedTeam   MaintenanceTeam? @relation(fields: [assignedTeamId], references: [id])
+  createdById    String?          @db.Uuid
+  createdBy      User?            @relation("TicketCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  assignedById   String?          @db.Uuid
+  assignedBy     User?            @relation("TicketAssigner", fields: [assignedById], references: [id], onDelete: SetNull)
   priority       TicketPriority
-  status         TicketStatus     @default(PENDING)
+  status         TicketStatus     @default(OPEN)
+  notes          String?
   createdAt      DateTime         @default(now())
+  assignedAt     DateTime?
   resolvedAt     DateTime?
   updates        TicketUpdate[]
 
   @@index([assignedTeamId, status])
+  @@index([createdById])
+  @@index([assignedById])
   @@index([status, createdAt])
   @@index([priority, createdAt])
 }
@@ -172,7 +187,12 @@ model TicketUpdate {
   ticket            MaintenanceTicket @relation(fields: [ticketId], references: [id])
   updatedById       String            @db.Uuid
   updatedBy         User              @relation(fields: [updatedById], references: [id])
-  status            TicketStatus
+  previousStatus    TicketStatus?
+  newStatus         TicketStatus?
+  previousTeamId    String?           @db.Uuid
+  newTeamId         String?           @db.Uuid
+  previousPriority  TicketPriority?
+  newPriority       TicketPriority?
   notes             String?
   evidencePhotoPath String?
   createdAt         DateTime          @default(now())

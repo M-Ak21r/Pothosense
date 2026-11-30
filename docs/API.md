@@ -1,6 +1,6 @@
 # API
 
-The Next.js application exposes authentication, administrator account-management, and authenticated photo-processing APIs. There is no public registration endpoint or maintenance-ticket API.
+The Next.js application exposes authentication, administrator account-management, authenticated photo-processing, report-review, and maintenance-ticket APIs. There is no public registration endpoint.
 
 All JSON request bodies are validated server-side. User listings and mutations return only name, email, role, activity state, and creation time; password hashes and session tokens are never returned. Browser mutations reject missing or mismatched `Origin` headers. The expected origin uses the request host/protocol, including trusted `X-Forwarded-Host` and `X-Forwarded-Proto` when present. The session cookie is HTTP-only, SameSite=Lax, and Secure in production.
 
@@ -25,7 +25,7 @@ The MVP limiter keeps fixed-window counters in process memory: five attempts per
 
 HTTP integration tests are opt-in. With an isolated, migrated PostgreSQL/PostGIS test database (no active admin accounts) and a running frontend pointed at it, run `AUTH_TEST_BASE_URL=http://127.0.0.1:3000 npm test` from `frontend/`. The suite provisions and removes temporary accounts, photos, and reports. It covers login/authorization, report ownership, pagination/filtering, review permissions and audit-history persistence, account state changes, origin rejection, and rate limiting.
 
-These routes provide account administration; report review is documented below. Maintenance-ticket APIs are not implemented.
+These routes provide account administration; report review and maintenance-ticket routes are documented below.
 
 ## Photo routes
 
@@ -87,6 +87,22 @@ The list response shape is:
 `GET /api/reports/{id}` wraps the selected detection and photo/detection history as `{"report": {...}}`. A successful review returns `reportId`, `reviewStatus`, `verifiedSeverity`, `reviewedById`, `reviewedAt`, and `reviewNotes`. The JSON examples describe response shapes; values are illustrative.
 
 The report review workflow preserves AI `severity` and `confidence` fields. `verifiedSeverity` is separate and is populated only for approved detections; rejection does not delete the detection. Re-reviewing changes current metadata but retains each prior status, verified severity, reviewer, notes, and timestamp in `PotholeReviewHistory`.
+
+## Maintenance ticket and team routes
+
+Every ticket route requires an active session. Administrators can list and manage all tickets; inspectors can list and view tickets only when the linked report belongs to one of their uploaded photos. Ticket mutations and all team mutations independently require an administrator and a same-origin `Origin` header. The team directory is administrator-only; inspectors receive the assigned team's details within each authorized ticket response.
+
+- `GET /api/maintenance/tickets` — server-paginated ticket list. Query parameters: `page` (1-based, default `1`), `pageSize` (1–100, default `20`), `status` (`OPEN`, `ASSIGNED`, `IN_PROGRESS`, `RESOLVED`, `CANCELLED`), `priority` (`LOW`, `MEDIUM`, `HIGH`, `URGENT`), `teamId` (UUID), and inclusive ticket creation dates `from`/`to` in `YYYY-MM-DD` form. Inspector ownership is applied in the database query. Invalid filters return `400`.
+- `GET /api/maintenance/tickets/{id}` — ticket, linked report/photo metadata, team, and chronologically ordered ticket history. Invalid or non-owned IDs return `404`; private image bytes are still served only by `GET /api/reports/{reportId}/image`.
+- `POST /api/maintenance/tickets` — administrator only. Body: `{"reportId":"<uuid>","priority":"HIGH","notes":"..."}`. Only `APPROVED` reports can be ticketed. The database's unique report constraint prevents duplicates, including concurrent requests. Creator and initial history actor are taken from the authenticated session. Returns `201`; pending/rejected reports and duplicate creation return `409`.
+- `PATCH /api/maintenance/tickets/{id}` — administrator only. Body contains `priority` and/or `notes`. A meaningful change creates an audit entry in the same transaction. Unknown fields, including actor IDs, are rejected.
+- `PATCH /api/maintenance/tickets/{id}/status` — administrator only. Body: `{"status":"IN_PROGRESS","notes":"..."}`. Allowed transitions are `OPEN → ASSIGNED|CANCELLED`, `ASSIGNED → IN_PROGRESS|CANCELLED`, and `IN_PROGRESS → RESOLVED|CANCELLED`. `ASSIGNED` requires an existing team. Invalid transitions return `409`.
+- `PATCH /api/maintenance/tickets/{id}/assignment` — administrator only. Body: `{"teamId":"<uuid>","notes":"..."}`. Only active teams can be assigned. Assigning an `OPEN` ticket also moves it to `ASSIGNED`; reassignment records the previous/new team without changing status. Resolved/cancelled tickets cannot be assigned.
+- `GET /api/maintenance/teams` — administrator-only team directory, including contact details, active state, and ticket count. Optional `active=true|false|all` filter.
+- `POST /api/maintenance/teams` — administrator only. Body includes required `teamName` and optional `description`, `contactEmail`, and `contactPhone`; returns `201`.
+- `PATCH /api/maintenance/teams/{id}` — administrator only. Updates team details and/or `isActive`. There is no separate team login or team deletion API.
+
+Ticket creation locks the report while verifying approval and inserting the ticket/history. Ticket assignment and lifecycle edits lock the ticket row; team assignment also locks and validates the team. Every creation, status, assignment, priority, and notes change writes a `TicketUpdate` with the session-derived actor and relevant old/new values in the same transaction. Ticket history is only appended by these APIs.
 
 ## AI service
 

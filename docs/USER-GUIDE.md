@@ -8,8 +8,8 @@ The browser stores only an HTTP-only session cookie; it cannot be read by client
 
 ## Roles and administration
 
-- **Inspector:** may sign in, submit road photos, and view detection results for photos they uploaded.
-- **Admin:** may use inspector-level areas, review all reports, and use `/admin/users`. Administrators can view account name, email, role, creation date, and active state; create inspector/admin accounts; change roles; and deactivate/reactivate accounts. Passwords cannot be viewed or retrieved.
+- **Inspector:** may sign in, submit road photos, view detection results for photos they uploaded, and read maintenance tickets linked to their reports. Ticket views are read-only.
+- **Admin:** may use inspector-level areas, review all reports, manage maintenance tickets/teams, and use `/admin/users`. Administrators can view account name, email, role, creation date, and active state; create inspector/admin accounts; change roles; and deactivate/reactivate accounts. Passwords cannot be viewed or retrieved.
 
 Administrators cannot remove their own access. The last active administrator cannot be demoted or deactivated. Contact an administrator for access problems; password reset and self-service account recovery are not implemented.
 
@@ -39,4 +39,12 @@ Select a report to view its unchanged original photo, all detection boxes scaled
 
 Administrators can select each detection and approve it with a verified severity or reject it, optionally recording review notes. AI severity and confidence remain unchanged. Review status and current reviewer metadata are shown with a review history that retains each later correction. A rejected detection is retained rather than deleted. Inspectors can view reports and history but cannot submit or change reviews.
 
-AI output is advisory; this review screen does not create maintenance tickets or assign repair work.
+AI output is advisory; review approval is required before an administrator can create a maintenance ticket.
+
+## Maintenance tickets and teams
+
+Open **Maintenance tickets** from the dashboard. Administrators can create a ticket only from an approved report, set its priority, assign or reassign an active maintenance team, update notes, and move it through the allowed lifecycle: `OPEN`, `ASSIGNED`, `IN_PROGRESS`, `RESOLVED`, or `CANCELLED`. Every status, assignment, priority, and notes change is recorded with the administrator and timestamp. The report's AI severity/confidence and administrator review history remain unchanged by ticket management.
+
+Administrators can use **Manage teams** from the ticket list to create teams with optional description and contact details, edit them, and activate/deactivate them. Inactive teams cannot be selected for new assignments. Inspectors can view ticket details and history only for their own reports; all ticket controls are administrator-only.
+
+Ticket details include the original photo through the existing authenticated image route, the detection box when image dimensions are available, AI and verified severity, GPS/map preview when location metadata exists, and ticket history. Image uploads remain private.

@@ -17,8 +17,10 @@ Pothosense is a municipal road-monitoring platform. Stage 4 adds private road-ph
 - Provisional visual severity estimate based only on each detection box's share of the image area; all results need authorized review.
 - Paginated, filterable `/reports` dashboard with inspector ownership scoping, protected original-image delivery, bounding-box details, and OpenStreetMap previews for valid GPS metadata.
 - Administrator review of each detection, with verified severity stored separately from AI severity/confidence and append-only review history.
+- Administrator maintenance tickets created only from approved reports, with team assignment, validated status transitions, and transactional ticket history.
+- Read-only inspector ticket access scoped to their own reports, plus administrator maintenance-team management and active-team assignment controls.
 
-There is no public registration. Automatic maintenance tickets, ticket management, and video processing are not implemented. The map is a report-level OpenStreetMap preview only.
+There is no public registration or video processing. Tickets are created by administrators after report approval; automatic ticket generation is not implemented. The map is available on reports and linked ticket details when GPS metadata exists.
 
 ## Technology
 

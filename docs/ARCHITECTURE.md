@@ -2,7 +2,7 @@
 
 ## Current components
 
-- `frontend/` is the Next.js App Router project and owns the Prisma schema, migrations, authentication, role-protected pages, user-management APIs, photo uploads, and processing state.
+- `frontend/` is the Next.js App Router project and owns the Prisma schema, migrations, authentication, role-protected pages, user-management APIs, photo uploads, processing state, report review, and maintenance tickets.
 - `ai-service/` is an independent FastAPI process. It exposes `/health` and `POST /detect`, loads a checksum-verified pothole-trained model, and does not connect to the database or Prisma.
 - PostgreSQL with PostGIS is the shared persistence target. A local PostGIS container is defined in `compose.yaml`.
 - Original photos are stored in the configured `UPLOAD_DIRECTORY` outside `frontend/public`. Only the Next.js server reads those files and sends them to the AI service.
@@ -18,6 +18,7 @@ The frontend and AI service have separate manifests and can be installed and sta
 5. Inference failures store a user-safe explanation and transition the row to `FAILED`; the private original remains in storage. The owner can retry a `FAILED` photo, and transactionally replaced reports prevent duplicate detections on repeated processing.
 6. Successful inference stores the original image dimensions with the photo. The `/reports` UI retrieves reports through paginated, role-scoped queries; the original image is served only through an authenticated endpoint that checks report ownership and private storage location.
 7. Administrators review individual detections. Review status, verified severity, reviewer, timestamp, and notes are stored separately from AI severity/confidence. Every review action creates a `PotholeReviewHistory` row in the same database transaction. Inspectors can read reports tied to their uploads but cannot access review mutations.
+8. Administrators create a unique maintenance ticket only from an approved report. A report-row lock serializes approval checks with ticket creation, while the database unique index on `reportId` rejects duplicates. Tickets can be assigned to active teams and follow validated server-side status transitions. Each creation, assignment, status, priority, or notes change appends a `TicketUpdate` in the same transaction. Ticket lists/details apply inspector report ownership in Prisma; inspectors have read-only access.
 
 An upload remains `PENDING` until the browser invokes the processing endpoint. Stale `PROCESSING` jobs are not automatically recovered; a later worker/queue stage is out of scope.
 
@@ -57,4 +58,4 @@ There is no public registration. The `db:seed:admin` command provisions the firs
 
 Login requests use an in-memory fixed-window limiter: five attempts per normalized email and 30 per client IP per 15 minutes. Counters are process-local, reset on restart, and do not coordinate across application instances; production horizontal scaling requires a shared store. Origin validation rejects absent/mismatched origins and uses trusted forwarded host/protocol values where present. Client IP resolution trusts the first `X-Forwarded-For` value or `X-Real-IP`, so the deployment proxy must overwrite client-supplied forwarding headers.
 
-This is a local-development foundation, not a deployed system. The database container uses a persistent local volume and is not production hardening. Password reset/change, session-management UI, multi-factor authentication, distributed jobs, advanced geographic analytics, and maintenance-ticket workflows are not implemented. OpenStreetMap provides an external report-level map preview only. The current disk storage is local to the Next.js host and requires a shared durable storage strategy for horizontal scaling. Inference uses a third-party checkpoint; consult [AI-MODEL.md](AI-MODEL.md) for provenance, licensing, evaluation, and limitations.
+This is a local-development foundation, not a deployed system. The database container uses a persistent local volume and is not production hardening. Password reset/change, session-management UI, multi-factor authentication, distributed jobs, and advanced geographic analytics are not implemented. OpenStreetMap provides an external report-level map preview only. The current disk storage is local to the Next.js host and requires a shared durable storage strategy for horizontal scaling. Inference uses a third-party checkpoint; consult [AI-MODEL.md](AI-MODEL.md) for provenance, licensing, evaluation, and limitations.
