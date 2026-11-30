@@ -14,9 +14,10 @@ const ALLOWED_NEXT = {
 };
 const inputClass = "min-h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900";
 
-function TicketHistory({ entries, teams }) {
+function TicketHistory({ entries, teams, assignedTeam }) {
   if (!entries.length) return <p className="mt-3 text-sm text-slate-500">No ticket history is available.</p>;
   const teamNames = new Map(teams.map((team) => [team.id, team.teamName]));
+  if (assignedTeam) teamNames.set(assignedTeam.id, assignedTeam.teamName);
   return (
     <ol className="mt-4 space-y-4">
       {entries.map((entry) => (
@@ -77,6 +78,7 @@ export default function TicketDetails({ initialTicket, isAdmin }) {
   }, [hasLocation, location.latitude, location.longitude]);
 
   useEffect(() => {
+    if (!isAdmin) return;
     const controller = new AbortController();
     async function loadTeams() {
       try {
@@ -95,7 +97,7 @@ export default function TicketDetails({ initialTicket, isAdmin }) {
     }
     loadTeams();
     return () => controller.abort();
-  }, []);
+  }, [isAdmin]);
 
   async function refreshTicket() {
     const response = await fetch(`/api/maintenance/tickets/${ticket.id}`, { cache: "no-store" });
@@ -228,7 +230,7 @@ export default function TicketDetails({ initialTicket, isAdmin }) {
 
             <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
               <h2 className="text-lg font-semibold">Ticket history</h2>
-              <TicketHistory entries={ticket.updates} teams={teams} />
+              <TicketHistory assignedTeam={ticket.assignedTeam} entries={ticket.updates} teams={teams} />
             </section>
           </div>
 

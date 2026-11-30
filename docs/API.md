@@ -90,7 +90,7 @@ The report review workflow preserves AI `severity` and `confidence` fields. `ver
 
 ## Maintenance ticket and team routes
 
-Every ticket route requires an active session. Administrators can list and manage all tickets; inspectors can list and view tickets only when the linked report belongs to one of their uploaded photos. Ticket mutations and all team mutations independently require an administrator and a same-origin `Origin` header. Team listing is available to authenticated users for ticket filters and read-only assignment details.
+Every ticket route requires an active session. Administrators can list and manage all tickets; inspectors can list and view tickets only when the linked report belongs to one of their uploaded photos. Ticket mutations and all team mutations independently require an administrator and a same-origin `Origin` header. The team directory is administrator-only; inspectors receive the assigned team's details within each authorized ticket response.
 
 - `GET /api/maintenance/tickets` — server-paginated ticket list. Query parameters: `page` (1-based, default `1`), `pageSize` (1–100, default `20`), `status` (`OPEN`, `ASSIGNED`, `IN_PROGRESS`, `RESOLVED`, `CANCELLED`), `priority` (`LOW`, `MEDIUM`, `HIGH`, `URGENT`), `teamId` (UUID), and inclusive ticket creation dates `from`/`to` in `YYYY-MM-DD` form. Inspector ownership is applied in the database query. Invalid filters return `400`.
 - `GET /api/maintenance/tickets/{id}` — ticket, linked report/photo metadata, team, and chronologically ordered ticket history. Invalid or non-owned IDs return `404`; private image bytes are still served only by `GET /api/reports/{reportId}/image`.
@@ -98,7 +98,7 @@ Every ticket route requires an active session. Administrators can list and manag
 - `PATCH /api/maintenance/tickets/{id}` — administrator only. Body contains `priority` and/or `notes`. A meaningful change creates an audit entry in the same transaction. Unknown fields, including actor IDs, are rejected.
 - `PATCH /api/maintenance/tickets/{id}/status` — administrator only. Body: `{"status":"IN_PROGRESS","notes":"..."}`. Allowed transitions are `OPEN → ASSIGNED|CANCELLED`, `ASSIGNED → IN_PROGRESS|CANCELLED`, and `IN_PROGRESS → RESOLVED|CANCELLED`. `ASSIGNED` requires an existing team. Invalid transitions return `409`.
 - `PATCH /api/maintenance/tickets/{id}/assignment` — administrator only. Body: `{"teamId":"<uuid>","notes":"..."}`. Only active teams can be assigned. Assigning an `OPEN` ticket also moves it to `ASSIGNED`; reassignment records the previous/new team without changing status. Resolved/cancelled tickets cannot be assigned.
-- `GET /api/maintenance/teams` — authenticated read-only list of teams, including active state and ticket count. Optional `active=true|false|all` filter.
+- `GET /api/maintenance/teams` — administrator-only team directory, including contact details, active state, and ticket count. Optional `active=true|false|all` filter.
 - `POST /api/maintenance/teams` — administrator only. Body includes required `teamName` and optional `description`, `contactEmail`, and `contactPhone`; returns `201`.
 - `PATCH /api/maintenance/teams/{id}` — administrator only. Updates team details and/or `isActive`. There is no separate team login or team deletion API.
 

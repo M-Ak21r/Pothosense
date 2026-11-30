@@ -237,6 +237,28 @@ describe("authentication API integration", { skip: !enabled }, () => {
         assert.equal((await request("/api/admin/users")).status, 401);
         assert.equal((await request("/api/admin/users", { cookie: inspectorCookie })).status, 403);
     });
+    it("allows administrators but denies inspectors access to the maintenance-team directory", async () => {
+        const createdResponse = await request("/api/maintenance/teams", {
+            method: "POST",
+            cookie: adminCookie,
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+                teamName: `Directory test crew ${fixtureId}`,
+                contactEmail: "directory-crew@example.test",
+            }),
+        });
+        assert.equal(createdResponse.status, 201);
+        const { team } = await createdResponse.json();
+        teamIds.push(team.id);
+
+        const [adminDirectory, inspectorDirectory] = await Promise.all([
+            request("/api/maintenance/teams", { cookie: adminCookie }),
+            request("/api/maintenance/teams", { cookie: inspectorCookie }),
+        ]);
+        assert.equal(adminDirectory.status, 200);
+        assert.ok((await adminDirectory.json()).teams.some(({ id }) => id === team.id));
+        assert.equal(inspectorDirectory.status, 403);
+    });
     it("scopes report search to the inspector owner and lets admins see all reports", async () => {
         assert.equal((await request("/api/reports")).status, 401);
         const owned = await request(`/api/reports?search=${reportFixtures.ownedReportId}`, {
@@ -557,7 +579,8 @@ describe("authentication API integration", { skip: !enabled }, () => {
             }),
         });
         assert.equal(teamEdit.status, 200);
-        assert.equal((await teamEdit.json()).team.description, "Updated patching crew details");
+        const editedTeam = (await teamEdit.json()).team;
+        assert.equal(editedTeam.description, "Updated patching crew details");
         const inactive = await request(`/api/maintenance/teams/${team.id}`, {
             method: "PATCH",
             cookie: adminCookie,
@@ -606,6 +629,11 @@ describe("authentication API integration", { skip: !enabled }, () => {
             body: JSON.stringify({ teamId: team.id, notes: "Assigned to municipal crew." }),
         });
         assert.equal(assigned.status, 200);
+        const inspectorTicket = await request(`/api/maintenance/tickets/${ticketId}`, {
+            cookie: inspectorCookie,
+        });
+        assert.equal(inspectorTicket.status, 200);
+        assert.equal((await inspectorTicket.json()).ticket.assignedTeam.teamName, editedTeam.teamName);
         const ticketEdit = await request(`/api/maintenance/tickets/${ticketId}`, {
             method: "PATCH",
             cookie: adminCookie,

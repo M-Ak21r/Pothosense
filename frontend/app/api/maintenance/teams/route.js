@@ -5,7 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { isSameOriginRequest } from "@/lib/request-security";
 
 export async function GET(request) {
-  const authorization = await requireApiUser();
+  const authorization = await requireApiUser("ADMIN");
   if (authorization.response) return authorization.response;
 
   try {

@@ -39,6 +39,15 @@ export default function TicketsDashboard({ isAdmin }) {
         const body = await response.json();
         if (!response.ok) throw new Error(body.error || "Could not load maintenance tickets.");
         setData(body);
+        if (!isAdmin) {
+          setTeams((current) => {
+            const available = new Map(current.map((team) => [team.id, team]));
+            for (const ticket of body.tickets) {
+              if (ticket.assignedTeam) available.set(ticket.assignedTeam.id, ticket.assignedTeam);
+            }
+            return [...available.values()];
+          });
+        }
       } catch (loadError) {
         if (loadError.name !== "AbortError") {
           setData(null);
@@ -50,20 +59,20 @@ export default function TicketsDashboard({ isAdmin }) {
     }
     loadTickets();
     return () => controller.abort();
-  }, [filters, page]);
+  }, [filters, isAdmin, page]);
 
   useEffect(() => {
     const controller = new AbortController();
     async function loadOptions() {
       try {
-        const teamResponse = await fetch("/api/maintenance/teams", {
-          cache: "no-store",
-          signal: controller.signal,
-        });
-        const teamBody = await teamResponse.json();
-        if (!teamResponse.ok) throw new Error(teamBody.error || "Could not load maintenance teams.");
-        setTeams(teamBody.teams);
         if (isAdmin) {
+          const teamResponse = await fetch("/api/maintenance/teams", {
+            cache: "no-store",
+            signal: controller.signal,
+          });
+          const teamBody = await teamResponse.json();
+          if (!teamResponse.ok) throw new Error(teamBody.error || "Could not load maintenance teams.");
+          setTeams(teamBody.teams);
           const reportResponse = await fetch("/api/reports?reviewStatus=APPROVED&pageSize=100", {
             cache: "no-store",
             signal: controller.signal,

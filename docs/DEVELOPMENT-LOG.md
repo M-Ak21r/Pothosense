@@ -178,3 +178,18 @@ Known limitations:
 - No browser-level visual or accessibility automation exists; page presentation is covered by lint/build and the ticket APIs by unit/integration tests.
 - Maintenance teams have no separate login, dispatch/notification integration, or automated ticket creation. Inspectors can read tickets for their reports but cannot change them.
 - The AI-service Python test suite was not run for this frontend-only stage.
+
+## Stage 6 follow-up: restrict maintenance-team directory
+
+Implemented:
+
+- Restricted `GET /api/maintenance/teams` to administrators with `requireApiUser("ADMIN")`; team contact information is no longer returned to inspectors.
+- Kept inspector ticket detail reads working from the team data included in each authorized ticket response. Inspector ticket pages no longer fetch the administrator-only directory; their team filter options come from their own visible ticket results.
+- Added integration coverage proving admins can list the directory, inspectors receive `403`, and inspectors still see an assigned team's name in their own ticket details. Ticket creation, assignment, status, history, and report-review behavior were not changed.
+
+Verification run on 2026-11-30:
+
+- `cd frontend && npm test` — 45 passed; the opt-in HTTP integration suite was disabled.
+- `cd frontend && DATABASE_URL=<isolated-PostGIS-test-url> AUTH_TEST_BASE_URL=http://127.0.0.1:3000 npm test` — 66 passed, 0 failed, 0 skipped, including the new directory authorization and inspector ticket-detail assertions.
+- `cd frontend && npm run lint` — passed.
+- `cd frontend && DATABASE_URL=<isolated-PostGIS-test-url> npm run build` — passed; Next.js emitted non-fatal `Couldn't load fs` and `Couldn't load zlib` notices during page-data collection.
