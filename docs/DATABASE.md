@@ -31,6 +31,8 @@ The Stage 5 `20261129160000_report_review` migration adds nullable source `image
 
 The Stage 6 `20261130053000_maintenance_tickets` migration updates the existing ticket enums (`PENDING` becomes `OPEN`; ticket priority `CRITICAL` becomes `URGENT`, with `HIGH` and `CANCELLED` added as appropriate), and extends the existing team/ticket models. Teams gain contact fields and an active flag. Tickets gain creator/assigner references, notes, and assignment time; ticket updates gain previous/new status, team, and priority snapshots. The existing unique `MaintenanceTicket.reportId` index continues to enforce one ticket per report. AI report severity/confidence and review history are not changed.
 
+The Stage 7 `20261130093000_add_high_severity` migration adds `HIGH` to the existing `Severity` enum between `MEDIUM` and `CRITICAL`. It does not add fields or modify existing AI severity values. The GIS map reads valid coordinates from `Photo` and existing report, review, and ticket relations.
+
 ## Entities and relations
 
 - `User`: unique email, bcrypt password hash, role, active state, and creation time; relates to uploaded photos, reviewed reports, ticket updates, created/assigned tickets, and sessions.

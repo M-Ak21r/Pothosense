@@ -24,7 +24,7 @@ An upload remains `PENDING` until the browser invokes the processing endpoint. S
 
 ## Severity
 
-Each detection receives provisional severity from bounding-box area as a share of the image: below 1% is `LOW`, 1% to below 5% is `MEDIUM`, and at least 5% is `CRITICAL`. Framing, perspective, and occlusion make this estimate approximate. An administrator may approve/reject a detection and record verified severity without changing AI severity or confidence. Review changes append audit history. No accuracy has been validated.
+Each detection receives provisional severity from bounding-box area as a share of the image: below 1% is `LOW`, 1% to below 5% is `MEDIUM`, and at least 5% is `CRITICAL`. `HIGH` is supported for reviewed/verified severity; the current AI heuristic does not assign it. Framing, perspective, and occlusion make this estimate approximate. An administrator may approve/reject a detection and record verified severity without changing AI severity or confidence. Review changes append audit history. No accuracy has been validated.
 
 Bounding boxes are rendered in an SVG whose viewBox matches the stored source image dimensions, so overlays scale with the unmodified image. Valid EXIF coordinates can be previewed in OpenStreetMap; unavailable GPS remains explicitly unavailable and no location is inferred.
 

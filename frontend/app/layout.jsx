@@ -1,5 +1,8 @@
 import { jsx as _jsx } from "react/jsx-runtime";
 import "./globals.css";
+import "leaflet/dist/leaflet.css";
+import "react-leaflet-cluster/dist/assets/MarkerCluster.css";
+import "react-leaflet-cluster/dist/assets/MarkerCluster.Default.css";
 export const metadata = {
     title: {
         default: "Pothosense | Municipal Road Intelligence",

@@ -10,6 +10,7 @@ The browser stores only an HTTP-only session cookie; it cannot be read by client
 
 - **Inspector:** may sign in, submit road photos, view detection results for photos they uploaded, and read maintenance tickets linked to their reports. Ticket views are read-only.
 - **Admin:** may use inspector-level areas, review all reports, manage maintenance tickets/teams, and use `/admin/users`. Administrators can view account name, email, role, creation date, and active state; create inspector/admin accounts; change roles; and deactivate/reactivate accounts. Passwords cannot be viewed or retrieved.
+- Both roles can open the GIS monitoring map. Administrators see all geotagged reports; inspectors see only reports from their own uploaded photographs.
 
 Administrators cannot remove their own access. The last active administrator cannot be demoted or deactivated. Contact an administrator for access problems; password reset and self-service account recovery are not implemented.
 
@@ -40,6 +41,12 @@ Select a report to view its unchanged original photo, all detection boxes scaled
 Administrators can select each detection and approve it with a verified severity or reject it, optionally recording review notes. AI severity and confidence remain unchanged. Review status and current reviewer metadata are shown with a review history that retains each later correction. A rejected detection is retained rather than deleted. Inspectors can view reports and history but cannot submit or change reviews.
 
 AI output is advisory; review approval is required before an administrator can create a maintenance ticket.
+
+## GIS monitoring map
+
+Open **GIS monitoring map** from the dashboard or at `/map`. The interactive OpenStreetMap view shows only reports with valid GPS coordinates in your authorized scope. Marker colors show effective severity (verified severity when available, otherwise AI severity): green `LOW`, yellow `MEDIUM`, orange `HIGH`, and red `CRITICAL`. Select a marker to see report confidence, review status, coordinates, ticket status, and links to the authorized report and ticket details. The report thumbnail uses the existing authenticated image endpoint.
+
+Combine severity, review-status, and maintenance-status filters without reloading the page, or reset them. The summary shows all GPS-tagged authorized reports and counts by effective severity, reports without tickets, and active tickets; the visible-marker count reflects the current filters. Reports without valid GPS metadata are not mappable.
 
 ## Maintenance tickets and teams
 
