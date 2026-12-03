@@ -1,5 +1,5 @@
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const SEVERITIES = new Set(["LOW", "MEDIUM", "HIGH", "CRITICAL"]);
+const SEVERITIES = new Set(["LOW", "MEDIUM", "CRITICAL"]);
 const REVIEW_STATUSES = new Set(["PENDING", "APPROVED", "REJECTED", "DUPLICATE"]);
 const PROCESSING_STATUSES = new Set(["PENDING", "PROCESSING", "COMPLETED", "FAILED"]);
 const MAX_REVIEW_NOTES_LENGTH = 4000;

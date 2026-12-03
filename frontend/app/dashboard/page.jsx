@@ -4,7 +4,6 @@ import {
   ClipboardList,
   ClipboardCheck,
   ImagePlus,
-  Map,
   MapPinned,
   ShieldCheck,
 } from "lucide-react";
@@ -41,13 +40,6 @@ export default async function DashboardPage() {
         : "View maintenance tickets for your reports.",
       icon: ClipboardCheck,
       iconClass: "bg-amber-50 text-amber-800",
-    },
-    {
-      href: "/map",
-      title: "GIS monitoring map",
-      description: "Explore geotagged pothole reports, severity, review status, and maintenance activity.",
-      icon: Map,
-      iconClass: "bg-emerald-50 text-emerald-700",
     },
     ...(user.role === "ADMIN" ? [{
       href: "/admin/users",

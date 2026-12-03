@@ -103,7 +103,7 @@ describe("authentication API integration", { skip: !enabled }, () => {
                 select: { id: true },
             }).then(({ id }) => id),
         ]);
-        const [ownedPhoto, otherPhoto, noGpsPhoto] = await Promise.all([
+        const [ownedPhoto, otherPhoto] = await Promise.all([
             prisma.photo.create({
                 data: {
                     uploadedById: inspectorId,
@@ -111,8 +111,6 @@ describe("authentication API integration", { skip: !enabled }, () => {
                     processingStatus: "COMPLETED",
                     imageWidth: 1000,
                     imageHeight: 800,
-                    latitude: 43.6532,
-                    longitude: -79.3832,
                 },
                 select: { id: true },
             }),
@@ -123,24 +121,12 @@ describe("authentication API integration", { skip: !enabled }, () => {
                     processingStatus: "COMPLETED",
                     imageWidth: 1000,
                     imageHeight: 800,
-                    latitude: 45.4215,
-                    longitude: -75.6972,
-                },
-                select: { id: true },
-            }),
-            prisma.photo.create({
-                data: {
-                    uploadedById: inspectorId,
-                    filePath: `/private/test-${fixtureId}-no-gps.jpg`,
-                    processingStatus: "COMPLETED",
-                    imageWidth: 1000,
-                    imageHeight: 800,
                 },
                 select: { id: true },
             }),
         ]);
-        photoIds.push(ownedPhoto.id, otherPhoto.id, noGpsPhoto.id);
-        const [ownedReport, otherReport, noGpsReport] = await Promise.all([
+        photoIds.push(ownedPhoto.id, otherPhoto.id);
+        const [ownedReport, otherReport] = await Promise.all([
             prisma.potholeReport.create({
                 data: {
                     photoId: ownedPhoto.id,
@@ -159,20 +145,10 @@ describe("authentication API integration", { skip: !enabled }, () => {
                 },
                 select: { id: true },
             }),
-            prisma.potholeReport.create({
-                data: {
-                    photoId: noGpsPhoto.id,
-                    boundingBox: { x_min: 200, y_min: 100, x_max: 350, y_max: 250 },
-                    confidence: 0.73,
-                    severity: "CRITICAL",
-                },
-                select: { id: true },
-            }),
         ]);
-        reportIds.push(ownedReport.id, otherReport.id, noGpsReport.id);
+        reportIds.push(ownedReport.id, otherReport.id);
         reportFixtures.ownedReportId = ownedReport.id;
         reportFixtures.otherReportId = otherReport.id;
-        reportFixtures.noGpsReportId = noGpsReport.id;
     });
     after(async () => {
         if (ticketIds.length > 0) {
@@ -211,38 +187,6 @@ describe("authentication API integration", { skip: !enabled }, () => {
         const response = await login(accounts.secondInspector.email);
         assert.equal(response.status, 200);
         secondInspectorCookie = cookieFrom(response);
-    });
-    it("authenticates map access, scopes inspectors, excludes missing GPS, and returns no private fields", async () => {
-        assert.equal((await request("/api/map")).status, 401);
-        const [adminResponse, inspectorResponse] = await Promise.all([
-            request("/api/map?pageSize=1", { cookie: adminCookie }),
-            request("/api/map", { cookie: inspectorCookie }),
-        ]);
-        assert.equal(adminResponse.status, 200);
-        assert.equal(inspectorResponse.status, 200);
-        const adminPage = await adminResponse.json();
-        const inspectorData = await inspectorResponse.json();
-        assert.equal(adminPage.pagination.total, 2);
-        assert.equal(adminPage.pagination.pageCount, 2);
-        assert.equal(adminPage.reports.length, 1);
-        assert.deepEqual(inspectorData.reports.map(({ id }) => id), [reportFixtures.ownedReportId]);
-        assert.deepEqual(Object.keys(inspectorData.reports[0]).sort(), [
-            "confidence",
-            "id",
-            "imageUrl",
-            "latitude",
-            "longitude",
-            "reviewStatus",
-            "severity",
-            "ticket",
-            "verifiedSeverity",
-        ]);
-        assert.equal(inspectorData.reports[0].latitude, 43.6532);
-        assert.equal(inspectorData.reports[0].longitude, -79.3832);
-        assert.equal(inspectorData.reports[0].imageUrl, `/api/reports/${reportFixtures.ownedReportId}/image`);
-        assert.equal(JSON.stringify(inspectorData).includes("/private/"), false);
-        assert.equal(JSON.stringify(inspectorData).includes("passwordHash"), false);
-        assert.equal((await request("/api/map?pageSize=501", { cookie: adminCookie })).status, 400);
     });
     it("rejects invalid credentials without disclosing whether an account exists", async () => {
         const knownAccount = await login(accounts.admin.email, "incorrect-password-2026");

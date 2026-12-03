@@ -24,7 +24,6 @@ enum ProcessingStatus {
 enum Severity {
   LOW
   MEDIUM
-  HIGH
   CRITICAL
 }
 
