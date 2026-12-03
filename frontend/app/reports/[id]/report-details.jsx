@@ -4,12 +4,13 @@ import Image from "next/image";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 
-const severities = ["LOW", "MEDIUM", "CRITICAL"];
+const severities = ["LOW", "MEDIUM", "HIGH", "CRITICAL"];
 
 function severityColor(severity) {
   return {
     LOW: "#22c55e",
     MEDIUM: "#f59e0b",
+    HIGH: "#f97316",
     CRITICAL: "#ef4444",
   }[severity] || "#64748b";
 }

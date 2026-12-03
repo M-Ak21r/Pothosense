@@ -193,3 +193,28 @@ Verification run on 2026-11-30:
 - `cd frontend && DATABASE_URL=<isolated-PostGIS-test-url> AUTH_TEST_BASE_URL=http://127.0.0.1:3000 npm test` — 66 passed, 0 failed, 0 skipped, including the new directory authorization and inspector ticket-detail assertions.
 - `cd frontend && npm run lint` — passed.
 - `cd frontend && DATABASE_URL=<isolated-PostGIS-test-url> npm run build` — passed; Next.js emitted non-fatal `Couldn't load fs` and `Couldn't load zlib` notices during page-data collection.
+
+## Stage 7: GIS monitoring map
+
+Implemented:
+
+- Added the authenticated `/map` page and dashboard navigation using dynamically loaded, client-only Leaflet with OpenStreetMap tiles and marker clustering. Severity colors follow effective severity: green `LOW`, yellow `MEDIUM`, orange `HIGH`, and red `CRITICAL`.
+- Added `GET /api/map` with server-derived session authorization, administrator-wide visibility, and inspector report-photo ownership scope. The endpoint rejects invalid/duplicate query parameters, excludes null/out-of-range coordinates in Prisma, selects only map fields, and returns bounded pages of up to 500 records. Marker image URLs point to the existing authenticated private-image route; storage paths are never returned.
+- Added marker popups with report thumbnail, AI/verified severity, review status, confidence, coordinates, ticket status, and authorized report/ticket detail links.
+- Added combined client-side severity, review, and maintenance filters; effective-severity precedence; reset controls; loading/error/empty states; GPS-scoped totals and counts; and responsive summary/legend layouts. Clustering uses `react-leaflet-cluster` for larger result sets.
+- Added `HIGH` to the `Severity` enum with a forward-only migration and enabled it in review and report filters. The current AI box-area heuristic still emits only `LOW`, `MEDIUM`, or `CRITICAL`; `HIGH` is available for verified severity.
+- Updated `docs/API.md`, `docs/ARCHITECTURE.md`, `docs/DATABASE.md`, and `docs/USER-GUIDE.md`. Added `frontend/lib/map-data.js` tests and live map API authorization/privacy coverage in `frontend/tests/auth.integration.test.js`.
+
+Verification:
+
+- `cd frontend && npm test` — 50 passed, 0 failed.
+- Against an isolated temporary PostGIS database and running frontend, `DATABASE_URL=... AUTH_TEST_BASE_URL=http://127.0.0.1:3001 npm test` — 72 passed, 0 failed, 0 skipped, including unauthenticated access, admin/inspector scope, missing GPS exclusion, pagination, and response-field privacy.
+- `cd frontend && npm run lint` — passed.
+- Prisma 6.19.3 `validate` and `generate` — passed; all six migrations, including the Stage 7 severity migration, applied successfully to the temporary database.
+- `cd frontend && DATABASE_URL=... npm run build` — passed and included `/map` and `/api/map`. Next.js emitted the existing non-fatal `Couldn't load fs` and `Couldn't load zlib` notices.
+- Manual browser validation confirmed marker rendering, popup content and private image URL, report/ticket navigation, combined HIGH + APPROVED + IN_PROGRESS filtering, the no-GPS empty state, and a 390px mobile layout without horizontal overflow. OpenStreetMap tile requests were blocked by the browser harness, so live tile imagery was not visually verified.
+
+Limitations:
+
+- The map client requests bounded pages of all GPS-tagged reports in the user's scope so it can show complete totals and fit all markers; very large municipalities may benefit from future viewport-based loading.
+- The repository has no automated browser-test framework. Map UI interaction and mobile layout were manually checked; UI-level browser tests remain deferred. OpenStreetMap tiles require network access.
